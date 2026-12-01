@@ -182,6 +182,7 @@ const STATUS: Record<SettingsSection['slug'], () => ReactNode> = {
   api: ApiStatus,
   estado: PlatformStatusBadge,
   registo: () => null,
+  'plano-b': () => null,
 };
 
 function StatusBadge({ status }: { status: Status }) {

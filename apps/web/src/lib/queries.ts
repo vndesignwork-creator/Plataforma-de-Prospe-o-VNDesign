@@ -64,6 +64,7 @@ import type {
   WorkspaceSettings,
   Dashboard,
   ImportJob,
+  CompetitorSite,
   Today,
   DoNotContact,
   DuplicateCheckResult,
@@ -683,6 +684,25 @@ export function useAudits(leadId: string) {
   });
 }
 
+/** Comparação do site do lead com os dos concorrentes (e sugestões de quem comparar). */
+export function useCompetitors(leadId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['competitors', leadId],
+    queryFn: () =>
+      api<{ data: { sites: CompetitorSite[]; suggestions: { name: string; url: string }[] } }>(`/leads/${leadId}/competitors`).then((r) => r.data),
+    enabled,
+  });
+}
+
+export function useCompareCompetitors(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { sites: { url: string; name?: string | null }[] }) =>
+      api<{ data: CompetitorSite[] }>(`/leads/${leadId}/competitors`, { method: 'POST', body }).then((r) => r.data),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['competitors', leadId] }),
+  });
+}
+
 /** GEO: os testes "Aparece nas IAs?" do lead (consulta de novo enquanto um corre). */
 export function useAiVisibility(leadId: string, enabled = true) {
   return useQuery({
@@ -1210,7 +1230,7 @@ export function useUpdateProjectInfo(leadId: string) {
   const qc = useQueryClient();
   const invalidate = useInvalidateProject();
   return useMutation({
-    mutationFn: (body: Partial<Pick<ProjectInfo, 'due_on' | 'stage' | 'revisions_included'>>) =>
+    mutationFn: (body: Partial<Pick<ProjectInfo, 'due_on' | 'stage' | 'revisions_included' | 'manual_notes'>>) =>
       api<{ data: ProjectInfo }>(`/leads/${leadId}/project`, { method: 'PATCH', body }).then((r) => r.data),
     onSuccess: (info) => {
       qc.setQueryData(['project', leadId], info);

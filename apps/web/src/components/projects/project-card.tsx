@@ -8,14 +8,16 @@
  * Definições → Funcionalidades.
  */
 import { describeProjectStart, formatCurrency, formatDate, formatDuration, todayIso, type Features, type Lead } from '@vndesign/core';
-import { Clock, ListChecks, MoreHorizontal, RefreshCcw, Zap } from 'lucide-react';
+import { BookOpen, Clock, ListChecks, MoreHorizontal, RefreshCcw, Zap } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Card, CardHeader, Skeleton } from '@/components/ui/card';
 import { DateInput } from '@/components/ui/date-input';
 import { errorMessage } from '@/lib/api-client';
 import { useLeadTasks, useProjectInfo, useProjectTime, useRevisions, useSettings, useStartProject, useUpdateProjectInfo } from '@/lib/queries';
-import { buttonClasses } from '@/components/ui/button';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
 import { DropdownContent, DropdownItem, DropdownRoot, DropdownTrigger } from '@/components/ui/dropdown';
 import { cn } from '@/lib/utils';
 import { useServiceCatalog } from '@/components/services/services';
@@ -97,6 +99,57 @@ const PROJECT_TABS = [
 type ProjectTab = (typeof PROJECT_TABS)[number]['id'];
 const TAB_KEY = 'vnd.projeto.tab';
 
+/**
+ * Manual do site: as notas à medida deste projeto e o PDF para entregar ao
+ * cliente (onde entrar, o que pode mexer, o que não mexer, datas a lembrar).
+ */
+function SiteManualDialog({ lead, notes, onClose }: { lead: Lead; notes: string | null; onClose: () => void }) {
+  const update = useUpdateProjectInfo(lead.id);
+  const [texto, setTexto] = useState(notes ?? '');
+
+  async function guardar() {
+    try {
+      await update.mutateAsync({ manual_notes: texto.trim() || null });
+      toast.success('Notas do manual guardadas.');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => (!o ? onClose() : undefined)}
+      title="Manual do site"
+      description="Um PDF para entregar ao cliente: o que foi feito, onde entrar (sem palavras-passe), o que pode mudar sozinho, o que é melhor não mexer e as datas a lembrar."
+      className="max-w-lg"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Fechar
+          </Button>
+          <Button variant="outline" onClick={() => void guardar()} loading={update.isPending}>
+            Guardar notas
+          </Button>
+          <a href={`/api/v1/leads/${lead.id}/site-manual`} className={buttonClasses('primary')} download>
+            Descarregar PDF
+          </a>
+        </>
+      }
+    >
+      <Field label="Notas deste site (opcional)" hint="O que for próprio deste cliente: onde estão as fotos, que páginas não mexer, como mudar os preços…">
+        <textarea
+          rows={6}
+          maxLength={4000}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          className="w-full rounded-lg border border-border-input bg-surface-2 px-3 py-2 text-sm"
+        />
+      </Field>
+    </Dialog>
+  );
+}
+
 export function ProjectCard({ lead }: { lead: Lead }) {
   const { data: settings } = useSettings();
   const { data: info, isLoading } = useProjectInfo(lead.id);
@@ -109,6 +162,7 @@ export function ProjectCard({ lead }: { lead: Lead }) {
   const hasSite = !(lead.services ?? []).length || (lead.services ?? []).some((s) => catalog.get(s)?.category === 'web');
   const time = !!features?.time_tracking;
   const [tab, setTab] = useState<ProjectTab>('trabalho');
+  const [manual, setManual] = useState(false);
   useEffect(() => {
     try {
       const saved = localStorage.getItem(TAB_KEY) as ProjectTab | null;
@@ -199,6 +253,14 @@ export function ProjectCard({ lead }: { lead: Lead }) {
                 </DropdownTrigger>
                 <DropdownContent>
                   {!lead.project_completed_at ? <WorkingOnItem lead={lead} /> : null}
+                  {/* Fim do trabalho: o manual para o cliente (onde entrar, o que pode mexer, datas). */}
+                  <DropdownItem onSelect={() => setManual(true)}>
+                    <BookOpen className="h-4 w-4 text-muted" aria-hidden />
+                    <span>
+                      Manual do site…
+                      <span className="block text-xs text-muted">PDF para entregar ao cliente</span>
+                    </span>
+                  </DropdownItem>
                   <DropdownItem onSelect={() => void prepare()} disabled={start.isPending}>
                     <Zap className="h-4 w-4 text-muted" aria-hidden />
                     <span>
@@ -212,6 +274,7 @@ export function ProjectCard({ lead }: { lead: Lead }) {
           ) : null
         }
       />
+      {manual && info ? <SiteManualDialog lead={lead} notes={info.manual_notes} onClose={() => setManual(false)} /> : null}
       {isLoading || !info ? (
         <div className="p-5">
           <Skeleton className="h-16" />

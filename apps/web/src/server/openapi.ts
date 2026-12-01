@@ -171,6 +171,9 @@ import {
   PomodoroSchema,
   PomodoroStartSchema,
   PomodoroStatsSchema,
+  CompetitorCompareSchema,
+  PlanBSchema,
+  CompetitorSiteSchema,
   LeadAccessHandoverSchema,
   LeadAccessUpsertSchema,
   LeadAccessSchema,
@@ -2192,6 +2195,33 @@ export function getOpenApiDocument() {
           requestParams: { path: leadId },
           requestBody: body(LeadAccessUpsertSchema),
           responses: { '201': ok(data(LeadAccessSchema), 'Criado'), ...withNotFound },
+        }),
+      },
+      '/plan-b': {
+        get: op({
+          tags: ['Plataforma'],
+          summary: 'Plano B: clientes em curso, o que há a receber, renovações a pagar e onde estão os acessos (sem palavras-passe)',
+          responses: { '200': ok(data(PlanBSchema)) },
+        }),
+      },
+      '/leads/{id}/competitors': {
+        get: op({
+          tags: ['Leads'],
+          summary: 'Comparação com os concorrentes (a última) e sugestões a partir do "Aparece nas IAs?"',
+          requestParams: { path: leadId },
+          responses: {
+            '200': ok(
+              data(z.object({ sites: z.array(CompetitorSiteSchema), suggestions: z.array(z.object({ name: z.string(), url: z.string() })) })),
+            ),
+            ...withNotFound,
+          },
+        }),
+        post: op({
+          tags: ['Leads'],
+          summary: 'Analisar os sites dos concorrentes e guardar a comparação (substitui a anterior)',
+          requestParams: { path: leadId },
+          requestBody: body(CompetitorCompareSchema),
+          responses: { '200': ok(data(z.array(CompetitorSiteSchema))), ...withNotFound },
         }),
       },
       '/leads/{id}/accesses/handover': {

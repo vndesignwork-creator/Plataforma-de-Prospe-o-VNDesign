@@ -753,6 +753,8 @@ export const WorkspaceSettingsSchema = z
           'Para avançar, basta responder a este email ou ligar-me. Marcamos uma reunião curta para afinar os detalhes e começo de imediato.',
       }),
     features: FeaturesSchema.default(DEFAULT_FEATURES),
+    /** Plano B: instruções escritas por ti para quem tiver de assumir se ficares impedido. */
+    plan_b_notes: z.string().nullable().default(null),
     /** Link para os clientes deixarem uma avaliação no Google ({{avaliacao}}). */
     google_review_url: z.string().nullable().default(null),
     /** Arranque automático do projeto (ao passar a Cliente). */
@@ -840,6 +842,7 @@ export const WorkspaceSettingsUpdateSchema = z
     }),
     ai: AiSettingsUpdateSchema,
     features: FeaturesSchema.partial(),
+    plan_b_notes: z.string().trim().max(4000, { error: 'No máximo 4000 caracteres.' }).nullable(),
     google_review_url: nullableUrl,
     project_kickoff: z.object({ payment_split: PaymentSplitSchema }),
     briefing: z.object({

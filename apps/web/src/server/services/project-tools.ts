@@ -62,10 +62,18 @@ async function logActivity(ctx: ApiContext, leadId: string, type: string, body: 
 // Prazo, fase e link do cliente
 // -----------------------------------------------------------------------------
 
-const INFO_SELECT = 'lead_id, due_on, stage, revisions_included, share_token';
+const INFO_SELECT = 'lead_id, due_on, stage, revisions_included, share_token, manual_notes';
 type InfoRow = ProjectInfo & { lead_id: string };
 const toInfo = (row: InfoRow | null | undefined): ProjectInfo =>
-  row ? { due_on: row.due_on, stage: row.stage, revisions_included: row.revisions_included, share_token: row.share_token } : { ...DEFAULT_PROJECT_INFO };
+  row
+    ? {
+        due_on: row.due_on,
+        stage: row.stage,
+        revisions_included: row.revisions_included,
+        share_token: row.share_token,
+        manual_notes: row.manual_notes ?? null,
+      }
+    : { ...DEFAULT_PROJECT_INFO };
 
 /** Prazo, fase, revisões incluídas e link de vários projetos (sem linha = valores por omissão). */
 export async function projectInfoMap(ctx: ApiContext, leadIds: string[]): Promise<Map<string, ProjectInfo>> {

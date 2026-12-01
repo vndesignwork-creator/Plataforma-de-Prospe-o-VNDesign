@@ -189,7 +189,7 @@ function BottomBar({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Principal"
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden"
     >
       {items.map(({ href, label, short, icon: Icon, match }) => {
         const active = match(pathname);
@@ -251,7 +251,7 @@ export function AppShell({ email, children }: { email: string | null; children: 
 
       {/* Barra lateral: estreita (só ícones) no tablet, completa no computador. */}
       {/* Ecrãs baixos: o menu faz scroll por dentro em vez de esticar a página (Leads e Kanban cabem no ecrã). */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-border bg-surface py-5 [scrollbar-width:none] max-lg:items-center max-lg:px-2 md:flex lg:px-3">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-border bg-surface py-5 [scrollbar-width:none] max-lg:items-center max-lg:px-2 md:flex lg:px-3 print:hidden">
         <div className="flex items-center justify-between gap-2 max-lg:flex-col max-lg:gap-3 lg:pl-3">
           <Link href="/dashboard">
             <Logo mark className="lg:hidden" />
@@ -274,7 +274,7 @@ export function AppShell({ email, children }: { email: string | null; children: 
       </aside>
 
       {/* Barra de cima (telemóvel): marca, cronómetro, avisos e pesquisa. As páginas estão na barra de baixo. */}
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur min-[400px]:px-4 md:hidden">
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur min-[400px]:px-4 md:hidden print:hidden">
         <Link href="/dashboard" className="shrink-0 whitespace-nowrap">
           <Logo />
           <span className="sr-only"> — Dashboard</span>

@@ -1,33 +1,6 @@
 'use client';
 
-import {
-  Activity,
-  ArchiveRestore,
-  History,
-  CircleHelp,
-  Ban,
-  BellRing,
-  Building2,
-  ChevronLeft,
-  FileText,
-  FormInput,
-  KeyRound,
-  Layers,
-  ListChecks,
-  Mail,
-  PenLine,
-  Quote,
-  Receipt,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Trash2,
-  ToggleRight,
-  Workflow,
-  UserCog,
-  type LucideIcon,
-} from 'lucide-react';
+import { Activity, ArchiveRestore, Ban, BellRing, Building2, ChevronLeft, CircleHelp, FileText, FormInput, History, KeyRound, Layers, LifeBuoy, ListChecks, Mail, PenLine, Quote, Receipt, Search, SlidersHorizontal, Sparkles, Tag, ToggleRight, Trash2, UserCog, Workflow, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -83,6 +56,13 @@ export const SETTINGS_SECTIONS = [
   { slug: 'api', label: 'Acesso externo (API)', group: 'plataforma', icon: KeyRound, description: 'Chaves para outras apps usarem a plataforma.' },
   { slug: 'estado', label: 'Estado da plataforma', group: 'plataforma', icon: Activity, description: 'Tarefas automáticas e problemas em segundo plano.' },
   { slug: 'registo', label: 'Registo de alterações', group: 'plataforma', icon: History, description: 'Quem mudou definições, exportou leads ou mexeu na equipa.' },
+  {
+    slug: 'plano-b',
+    label: 'Plano B',
+    group: 'plataforma',
+    icon: LifeBuoy,
+    description: 'Para imprimir: o que alguém precisa de saber se ficares impedido de trabalhar.',
+  },
 ] as const satisfies readonly { slug: string; label: string; group: SettingsGroup; icon: LucideIcon; description: string }[];
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];

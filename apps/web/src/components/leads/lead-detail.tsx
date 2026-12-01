@@ -83,6 +83,7 @@ import { cn, displayHost, telUrl, whatsappUrl } from '@/lib/utils';
 import { FollowUpActions } from '@/components/follow-up/follow-up-actions';
 import { ActivityTimeline } from './activity-timeline';
 import { ChannelLabel, MobileLabel, PageSpeedScore } from './badges';
+import { CompetitorsPanel } from './competitors-panel';
 import { SiteAuditPanel } from './site-audit';
 import { AiVisibilityCard } from './ai-visibility';
 import { GeoKitCard } from './geo-kit';
@@ -1166,6 +1167,12 @@ function DiagnosisReportActions({ lead }: { lead: Lead }) {
   );
 }
 
+/** A comparação usa os números da última análise do site do próprio lead. */
+function CompetitorsFromAudits({ lead }: { lead: Lead }) {
+  const { data: audits } = useAudits(lead.id);
+  return <CompetitorsPanel lead={lead} audit={audits?.[0] ?? null} />;
+}
+
 function SiteDiagnosisCard({ lead }: { lead: Lead }) {
   const catalog = useServiceCatalog();
   const services = lead.services ?? [];
@@ -1213,6 +1220,7 @@ function SiteDiagnosisCard({ lead }: { lead: Lead }) {
             </Row>
           </dl>
           <SiteAuditPanel lead={lead} />
+          <CompetitorsFromAudits lead={lead} />
         </>
       ) : null}
     </Card>

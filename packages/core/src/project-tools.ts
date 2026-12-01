@@ -37,16 +37,23 @@ export const ProjectInfoSchema = z
     stage: z.enum(PROJECT_STAGES),
     revisions_included: z.int().meta({ description: 'Rondas de revisão incluídas no preço' }),
     share_token: z.string().nullable().meta({ description: 'Código do link do cliente (/p/<código>); null = desligado' }),
+    manual_notes: z.string().nullable().meta({ description: 'Notas à medida para o manual do site entregue ao cliente' }),
   })
   .meta({ id: 'ProjectInfo' });
 export type ProjectInfo = z.infer<typeof ProjectInfoSchema>;
-export const DEFAULT_PROJECT_INFO: ProjectInfo = { due_on: null, stage: 'briefing', revisions_included: 2, share_token: null };
+export const DEFAULT_PROJECT_INFO: ProjectInfo = { due_on: null, stage: 'briefing', revisions_included: 2, share_token: null, manual_notes: null };
 
 export const ProjectInfoUpdateSchema = z
   .object({
     due_on: nullableDate,
     stage: z.enum(PROJECT_STAGES, { error: 'Fase inválida.' }),
     revisions_included: z.int({ error: 'Indica um número.' }).min(0, { error: 'Mínimo 0.' }).max(50, { error: 'Máximo 50.' }),
+    manual_notes: z
+      .string()
+      .trim()
+      .max(4000, { error: 'No máximo 4000 caracteres.' })
+      .nullish()
+      .transform((v) => v || null),
   })
   .partial()
   .meta({ id: 'ProjectInfoUpdate' });
