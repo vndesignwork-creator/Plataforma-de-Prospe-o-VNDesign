@@ -25,6 +25,7 @@ export async function planB(ctx: ApiContext): Promise<PlanB> {
     .select('id, number, company_name, project_title, email, phone, contact_name')
     .eq('workspace_id', ctx.workspaceId)
     .eq('status', 'cliente')
+    .eq('internal', false)
     .is('archived_at', null)
     .is('anonymized_at', null)
     .order('company_name');

@@ -6,23 +6,27 @@
  * - Projetos: os projetos em si (lista, fases, calendário), como sempre.
  * É a mesma ficha de lead nos dois: muda só o que se vê.
  */
-import { BriefcaseBusiness, Users } from 'lucide-react';
+import { BriefcaseBusiness, FolderHeart, Users } from 'lucide-react';
 import { useState } from 'react';
-import { useClients, useProjects } from '@/lib/queries';
+import { useClients, useInternalProjects, useProjects } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { rovingKeyDown, rovingTabIndex } from '@/lib/roving';
 import { ClientsView } from './clients-view';
+import { InternalProjectsView } from './internal-projects-view';
 import { ProjectsView } from './projects-view';
 
-export type ProjectsTab = 'clientes' | 'projetos';
+export type ProjectsTab = 'clientes' | 'projetos' | 'meus';
 
 /** A barra dos separadores (fica por baixo do título, igual nos dois). */
 function Tabs({ tab, onSelect }: { tab: ProjectsTab; onSelect: (tab: ProjectsTab) => void }) {
   const { data: clients } = useClients();
   const { data: active } = useProjects('active');
+  const { data: mine } = useInternalProjects();
   const tabs = [
     { id: 'clientes' as const, label: 'Clientes', icon: Users, count: clients?.length },
     { id: 'projetos' as const, label: 'Projetos', icon: BriefcaseBusiness, count: active?.length },
+    // Os meus: o que é meu e não de um cliente (fora do funil e das estatísticas).
+    { id: 'meus' as const, label: 'Os meus', icon: FolderHeart, count: mine?.length },
   ];
   return (
     <div className="-mt-1 border-b border-border">
@@ -65,5 +69,7 @@ export function ClientsAndProjects({ initialTab }: { initialTab: ProjectsTab }) 
   }
 
   const tabs = <Tabs tab={tab} onSelect={select} />;
-  return tab === 'clientes' ? <ClientsView tabs={tabs} /> : <ProjectsView tabs={tabs} />;
+  if (tab === 'clientes') return <ClientsView tabs={tabs} />;
+  if (tab === 'meus') return <InternalProjectsView tabs={tabs} />;
+  return <ProjectsView tabs={tabs} />;
 }

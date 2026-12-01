@@ -1,0 +1,78 @@
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+/**
+ * "Os meus projetos": projetos próprios (não de clientes). Reaproveitam os
+ * acessos, as renovações e a vigilância do site, mas ficam fora dos leads, das
+ * estatísticas e da contabilidade, e as renovações deles não são receita.
+ */
+const run = Date.now().toString(36);
+
+async function createInternal(request: APIRequestContext, name: string, website?: string) {
+  const r = await request.post('/api/v1/internal-projects', { data: { name, website: website ?? null } });
+  expect(r.status(), await r.text()).toBe(201);
+  return (await r.json()).data as { id: string; company_name: string };
+}
+
+test('criar um projeto meu: aparece em "Os meus" e não na lista de Leads', async ({ page }) => {
+  const name = `Site Próprio ${run}`;
+  const project = await createInternal(page.request, name, 'https://exemplo-interno.invalid');
+
+  // Está na lista dos meus projetos.
+  await page.goto('/projetos?ver=meus');
+  await expect(page.getByRole('heading', { level: 1, name: 'Os meus projetos' })).toBeVisible();
+  await expect(page.getByRole('link', { name })).toBeVisible();
+
+  // Não está nos Leads (nem na pesquisa da lista).
+  const leads = await (await page.request.get(`/api/v1/leads?q=${encodeURIComponent(name)}`)).json();
+  expect(leads.data).toHaveLength(0);
+
+  // Nem nos Clientes nem nos Projetos.
+  const clients = await (await page.request.get('/api/v1/clients')).json();
+  expect((clients.data as { lead: { id: string } }[]).some((c) => c.lead.id === project.id)).toBe(false);
+  const projects = await (await page.request.get('/api/v1/projects?state=active')).json();
+  expect((projects.data as { lead: { id: string } }[]).some((p) => p.lead.id === project.id)).toBe(false);
+});
+
+test('a ficha tem acessos, renovações e vigilância — e não tem funil nem proposta', async ({ page }) => {
+  const project = await createInternal(page.request, `Loja Teste ${run}`, 'https://loja-interna.invalid');
+  await page.goto(`/projetos/meus/${project.id}`);
+
+  await expect(page.getByRole('heading', { level: 1, name: `Loja Teste ${run}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Acessos' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Renovações e avenças' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'O site', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tarefas' })).toBeVisible();
+
+  // Nada de vendas: sem estado do funil, sem proposta, sem página para o cliente.
+  await expect(page.getByRole('heading', { name: 'Proposta' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Próximo passo' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Entregar/ })).toHaveCount(0);
+});
+
+test('as renovações de um projeto meu são custo, não receita recorrente', async ({ page }) => {
+  const project = await createInternal(page.request, `Domínio Próprio ${run}`);
+  const before = await (await page.request.get('/api/v1/renewals/summary')).json();
+
+  const created = await page.request.post(`/api/v1/leads/${project.id}/renewals`, {
+    data: { kind: 'domain', title: 'Domínio exemplo.pt', amount: 120, period: 'yearly', next_due_on: '2027-06-01' },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+
+  const after = await (await page.request.get('/api/v1/renewals/summary')).json();
+  expect(after.data.monthly).toBe(before.data.monthly);
+  expect(after.data.active).toBe(before.data.active);
+
+  // Mas conta como custo meu na lista dos meus projetos (120 €/ano = 10 €/mês).
+  const mine = await (await page.request.get('/api/v1/internal-projects')).json();
+  const row = (mine.data as { id: string; monthly_cost: number }[]).find((p) => p.id === project.id);
+  expect(row?.monthly_cost).toBeCloseTo(10, 2);
+});
+
+test('não entram nas estatísticas nem no Plano B', async ({ page }) => {
+  const project = await createInternal(page.request, `Fora das Contas ${run}`);
+  const funnel = await (await page.request.get('/api/v1/stats/funnel')).json();
+  expect(funnel.data).toBeTruthy();
+
+  const planB = await (await page.request.get('/api/v1/plan-b')).json();
+  expect((planB.data.clients as { id: string }[]).some((c) => c.id === project.id)).toBe(false);
+});

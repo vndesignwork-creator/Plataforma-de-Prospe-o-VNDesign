@@ -105,6 +105,7 @@ export async function getProspectingQueue(ctx: ApiContext, filter: ProspectingVi
       .from('leads')
       .select(count ? 'id' : LEAD_SELECT, count ? { count: 'exact', head: true } : undefined)
       .eq('workspace_id', ctx.workspaceId)
+      .eq('internal', false)
       .is('archived_at', null)
       .is('anonymized_at', null);
     return mine ? q.eq('assigned_to', ctx.user.id) : q;

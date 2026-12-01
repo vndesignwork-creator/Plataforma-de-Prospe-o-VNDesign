@@ -22,6 +22,7 @@ import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { createActivity } from './activities';
+import { internalLeadIds } from './internal-projects';
 import { getLead } from './leads';
 import { createPayment } from './payments';
 import { saveAlert } from './push';
@@ -113,7 +114,9 @@ export async function recurringSummary(ctx: ApiContext): Promise<RecurringSummar
   const ids = [...new Set(rows.map((r) => r.lead_id))];
   const { data: leads } = await ctx.supabase.from('leads').select('id, number, company_name, anonymized_at').eq('workspace_id', ctx.workspaceId).in('id', ids);
   const byId = new Map(((leads ?? []) as { id: string; number: number; company_name: string; anonymized_at: string | null }[]).map((l) => [l.id, l]));
-  const live = rows.filter((r) => byId.has(r.lead_id) && !byId.get(r.lead_id)!.anonymized_at);
+  // As renovações dos projetos próprios (domínio e alojamento meus) são custos, não receita.
+  const mine = await internalLeadIds(ctx);
+  const live = rows.filter((r) => byId.has(r.lead_id) && !byId.get(r.lead_id)!.anonymized_at && !mine.has(r.lead_id));
   const kinds = new Map<RenewalKind, { monthly: number; count: number }>();
   let monthly = 0;
   for (const r of live) {

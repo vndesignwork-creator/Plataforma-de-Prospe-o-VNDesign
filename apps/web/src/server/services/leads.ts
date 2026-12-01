@@ -54,11 +54,19 @@ export function likeEscape(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/**
+ * Base de dados ainda sem a coluna `internal` (entre o deploy e o "npx supabase
+ * db push"): a lista de leads não pode partir por causa disso, por isso a
+ * primeira falha desliga o filtro e volta a pedir sem ele.
+ */
+let hasInternalColumn = true;
+const missingInternal = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === '42703' || e.code === 'PGRST204') && /internal/.test(e.message ?? '');
+
 function baseLeadQuery(ctx: ApiContext) {
-  return ctx.supabase
-    .from('leads')
-    .select(LEAD_SELECT, { count: 'exact' })
-    .eq('workspace_id', ctx.workspaceId);
+  const q = ctx.supabase.from('leads').select(LEAD_SELECT, { count: 'exact' }).eq('workspace_id', ctx.workspaceId);
+  // "Os meus projetos" não são leads: fora da lista, do Kanban, do mapa e da exportação.
+  return hasInternalColumn ? q.eq('internal', false) : q;
 }
 type LeadQueryBuilder = ReturnType<typeof baseLeadQuery>;
 
@@ -184,7 +192,14 @@ export async function listLeads(ctx: ApiContext, query: LeadListQuery) {
   if (query.sort !== 'number') q = q.order('number', { ascending: false });
 
   const from = (query.page - 1) * query.limit;
-  const { data, error, count } = await q.range(from, from + query.limit - 1);
+  let { data, error, count } = await q.range(from, from + query.limit - 1);
+  if (missingInternal(error)) {
+    hasInternalColumn = false;
+    ({ data, error, count } = await applyLeadFilters(baseLeadQuery(ctx), resolveAssigned(ctx, query))
+      .order(query.sort, { ascending, nullsFirst: false })
+      .order('number', { ascending: false })
+      .range(from, from + query.limit - 1));
+  }
   if (error) {
     // Página para lá do fim → lista vazia (em vez de erro 416).
     if (error.code === 'PGRST103') return { data: [] as Lead[], total: count ?? 0 };
@@ -491,10 +506,16 @@ export async function listAllLeads(
   const all: Lead[] = [];
   const pageSize = 1000;
   for (let from = 0; from < 50_000; from += pageSize) {
-    const { data, error } = await applyLeadFilters(baseLeadQuery(ctx), resolveAssigned(ctx, filters))
-      .order(order.sort, { ascending: order.ascending, nullsFirst: false })
-      .order('id')
-      .range(from, from + pageSize - 1);
+    const page = () =>
+      applyLeadFilters(baseLeadQuery(ctx), resolveAssigned(ctx, filters))
+        .order(order.sort, { ascending: order.ascending, nullsFirst: false })
+        .order('id')
+        .range(from, from + pageSize - 1);
+    let { data, error } = await page();
+    if (missingInternal(error)) {
+      hasInternalColumn = false;
+      ({ data, error } = await page());
+    }
     if (error) throw fromPostgrest(error);
     all.push(...((data ?? []) as unknown as Lead[]));
     if (!data || data.length < pageSize) break;

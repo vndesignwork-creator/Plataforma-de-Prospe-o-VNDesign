@@ -71,6 +71,7 @@ import {
   useLead,
   useLeadBundle,
   useLeads,
+  useInternalProjects,
   useLeadTasks,
   useActivities,
   useMe,
@@ -461,6 +462,12 @@ export function LeadDetail({ id }: { id: string }) {
   // Coluna principal: no computador, a linha do tempo (coluna lateral) não passa do fim dela.
   const mainColumn = useRef<HTMLDivElement>(null);
   const { data: tasks } = useLeadTasks(id, bundleDone);
+  // Um projeto meu tem ficha própria (sem funil nem vendas): se alguém chegar aqui
+  // por uma tarefa ou por um link antigo, segue para lá.
+  const { data: internalProjects } = useInternalProjects(lead?.status === 'cliente');
+  useEffect(() => {
+    if (lead && internalProjects?.some((p) => p.id === lead.id)) router.replace(`/projetos/meus/${lead.id}`);
+  }, [lead, internalProjects, router]);
   const update = useUpdateLead(id);
   const bulk = useBulkLeadAction();
   const invalidate = useInvalidateLead();

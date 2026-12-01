@@ -41,7 +41,7 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
   const [settings, stats, leads, monitors, checks, ai, monthAi, problems] = await Promise.all([
     getSettings(ctx),
     statsPeriod(ctx, from, to),
-    admin.from('leads').select('origin').eq('workspace_id', ws).is('client_of', null).is('anonymized_at', null).gte('created_at', fromTs).lt('created_at', toTs).limit(10_000),
+    admin.from('leads').select('origin').eq('workspace_id', ws).eq('internal', false).is('client_of', null).is('anonymized_at', null).gte('created_at', fromTs).lt('created_at', toTs).limit(10_000),
     admin.from('site_monitors').select('id, url, lead:leads!inner(company_name)').eq('workspace_id', ws).eq('active', true).limit(500),
     admin.from('site_monitor_checks').select('monitor_id, ok, down, response_ms').eq('workspace_id', ws).gte('checked_at', fromTs).lt('checked_at', toTs).limit(20_000),
     admin.from('ai_usage').select('cost_usd').eq('workspace_id', ws).gte('at', fromTs).lt('at', toTs).not('cost_usd', 'is', null).limit(20_000),

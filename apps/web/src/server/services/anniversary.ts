@@ -17,6 +17,7 @@ export async function runSiteAnniversaries(options: { dryRun?: boolean; now?: Da
     .from('leads')
     .select('id, number, company_name, workspace_id, project_completed_at, assigned_to, created_by')
     .eq('status', 'cliente')
+    .eq('internal', false)
     .not('project_completed_at', 'is', null)
     .lte('project_completed_at', limit.toISOString())
     .is('archived_at', null)

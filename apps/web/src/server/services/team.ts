@@ -344,6 +344,7 @@ export async function teamStats(ctx: ApiContext, days = 30): Promise<TeamStats> 
         .from('leads')
         .select('created_by')
         .eq('workspace_id', ctx.workspaceId)
+        .eq('internal', false)
         .in('created_by', ids)
         .is('client_of', null)
         .gte('created_at', since)

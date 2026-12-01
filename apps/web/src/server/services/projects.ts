@@ -35,6 +35,8 @@ export async function listProjects(ctx: ApiContext, state: 'active' | 'completed
     .select(LEAD_SELECT)
     .eq('workspace_id', ctx.workspaceId)
     .eq('status', 'cliente')
+    // Os projetos próprios têm a lista deles ("Os meus projetos").
+    .eq('internal', false)
     .is('archived_at', null)
     .is('anonymized_at', null)
     .limit(500);

@@ -128,6 +128,7 @@ export async function billingSummary(ctx: ApiContext): Promise<BillingSummary> {
       .select('id', { count: 'exact', head: true })
       .eq('workspace_id', ctx.workspaceId)
       .eq('status', 'cliente')
+      .eq('internal', false)
       .is('archived_at', null)
       .is('anonymized_at', null)
       .is('project_completed_at', null),

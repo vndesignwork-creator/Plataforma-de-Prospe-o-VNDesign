@@ -307,7 +307,7 @@ function MonitorDetails({ lead, monitor }: { lead: Lead; monitor: Monitor }) {
   );
 }
 
-export function SiteMonitorSection({ lead }: { lead: Lead }) {
+export function SiteMonitorSection({ lead, title = 'Site do cliente' }: { lead: Lead; title?: string }) {
   const { data: monitor, isLoading } = useSiteMonitor(lead.id);
   const [adding, setAdding] = useState(false);
   const today = todayIso();
@@ -317,7 +317,7 @@ export function SiteMonitorSection({ lead }: { lead: Lead }) {
       <SectionHeader
         id={`site-${lead.id}`}
         icon={Activity}
-        title="Site do cliente"
+        title={title}
         summary={
           status ? (
             <span className={cn(status.tone === 'ok' && 'text-success', status.tone === 'warn' && 'text-warning', status.tone === 'bad' && 'font-medium text-danger')}>

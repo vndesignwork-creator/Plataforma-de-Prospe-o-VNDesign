@@ -172,6 +172,8 @@ import {
   PomodoroStartSchema,
   PomodoroStatsSchema,
   CompetitorCompareSchema,
+  InternalProjectCreateSchema,
+  InternalProjectSchema,
   PlanBSchema,
   CompetitorSiteSchema,
   LeadAccessHandoverSchema,
@@ -2195,6 +2197,19 @@ export function getOpenApiDocument() {
           requestParams: { path: leadId },
           requestBody: body(LeadAccessUpsertSchema),
           responses: { '201': ok(data(LeadAccessSchema), 'Criado'), ...withNotFound },
+        }),
+      },
+      '/internal-projects': {
+        get: op({
+          tags: ['Projetos'],
+          summary: 'Os meus projetos (próprios, não de clientes): acessos, renovações, vigilância do site e tarefas',
+          responses: { '200': ok(data(z.array(InternalProjectSchema))) },
+        }),
+        post: op({
+          tags: ['Projetos'],
+          summary: 'Criar um projeto próprio',
+          requestBody: body(InternalProjectCreateSchema),
+          responses: { '201': ok(data(LeadSchema), 'Criado') },
         }),
       },
       '/plan-b': {

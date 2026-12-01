@@ -32,6 +32,7 @@ export async function listReconnectClients(ctx: ApiContext, query: ReconnectQuer
     .select('id, number, company_name, contact_name, email, phone, client_of, project_title, services, project_completed_at')
     .eq('workspace_id', ctx.workspaceId)
     .eq('status', 'cliente')
+    .eq('internal', false)
     .is('archived_at', null)
     .is('anonymized_at', null)
     .limit(5000);

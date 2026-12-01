@@ -22,6 +22,7 @@ export async function listClients(ctx: ApiContext): Promise<Client[]> {
     .select(LEAD_SELECT)
     .eq('workspace_id', ctx.workspaceId)
     .eq('status', 'cliente')
+    .eq('internal', false)
     .is('archived_at', null)
     .is('anonymized_at', null)
     .limit(1000);

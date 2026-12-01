@@ -130,7 +130,7 @@ function enderecoCurto(url: string) {
   return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
 
-export function AccessesCard({ lead }: { lead: Lead }) {
+export function AccessesCard({ lead, internal }: { lead: Lead; /** Projeto próprio: não há cliente a quem entregar os acessos. */ internal?: boolean }) {
   const { data: accesses } = useAccesses(lead.id);
   const action = useAccessAction(lead.id);
   // 'new' = acesso novo; { copyOf } = novo a partir de outro (duplicar); o resto = editar.
@@ -197,8 +197,9 @@ export function AccessesCard({ lead }: { lead: Lead }) {
                 <Plus className="h-3.5 w-3.5" aria-hidden /> Acesso
               </Button>
             ) : null}
-            {/* Fim do trabalho: entregar ao cliente e deixar de guardar as palavras-passe. */}
-            {accesses?.length && !lead.anonymized_at ? (
+            {/* Fim do trabalho: entregar ao cliente e deixar de guardar as palavras-passe
+                (num projeto meu não há a quem entregar). */}
+            {accesses?.length && !lead.anonymized_at && !internal ? (
               <Button size="sm" variant="ghost" onClick={() => setHandover(true)}>
                 <PackageCheck className="h-3.5 w-3.5" aria-hidden /> Entregar…
               </Button>
@@ -215,7 +216,7 @@ export function AccessesCard({ lead }: { lead: Lead }) {
           {accesses.length} acesso{accesses.length === 1 ? '' : 's'} guardado{accesses.length === 1 ? '' : 's'}.
         </p>
       ) : accesses?.length ? (
-        <ul className="flex flex-col divide-y divide-border text-sm" aria-label="Acessos do cliente">
+        <ul className="flex flex-col divide-y divide-border text-sm" aria-label={internal ? 'Acessos' : 'Acessos do cliente'}>
           {accesses.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="min-w-0 flex-1">

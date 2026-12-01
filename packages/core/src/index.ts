@@ -89,6 +89,7 @@ export * from './free-audit';
 export * from './competitors';
 export * from './site-manual';
 export * from './plan-b';
+export * from './internal-projects';
 export * from './platform';
 export * from './contact-issues';
 export * from './ai-usage';

@@ -92,6 +92,7 @@ export async function runMonthlyUpdateReminders(
       .select('id, company_name, assigned_to')
       .eq('workspace_id', workspaceId)
       .eq('status', 'cliente')
+      .eq('internal', false)
       .is('project_completed_at', null)
       .is('archived_at', null)
       .is('anonymized_at', null)

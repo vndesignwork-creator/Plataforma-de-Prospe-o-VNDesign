@@ -33,6 +33,7 @@ export async function profitability(ctx: ApiContext): Promise<Profitability> {
         .select('id, number, company_name, client_of, services, estimated_value, status_changed_at, project_completed_at')
         .eq('workspace_id', ws)
         .eq('status', 'cliente')
+        .eq('internal', false)
         .is('archived_at', null)
         .is('anonymized_at', null)
         .order('id')

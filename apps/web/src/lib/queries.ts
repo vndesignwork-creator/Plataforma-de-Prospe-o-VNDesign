@@ -65,6 +65,7 @@ import type {
   Dashboard,
   ImportJob,
   CompetitorSite,
+  InternalProject,
   Today,
   DoNotContact,
   DuplicateCheckResult,
@@ -700,6 +701,24 @@ export function useCompareCompetitors(leadId: string) {
     mutationFn: (body: { sites: { url: string; name?: string | null }[] }) =>
       api<{ data: CompetitorSite[] }>(`/leads/${leadId}/competitors`, { method: 'POST', body }).then((r) => r.data),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['competitors', leadId] }),
+  });
+}
+
+/** "Os meus projetos": os projetos próprios (não de clientes). */
+export function useInternalProjects(enabled = true) {
+  return useQuery({
+    queryKey: ['internal-projects'],
+    queryFn: () => api<{ data: InternalProject[] }>('/internal-projects').then((r) => r.data),
+    enabled,
+  });
+}
+
+export function useCreateInternalProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; website?: string | null; notes?: string | null }) =>
+      api<{ data: Lead }>('/internal-projects', { method: 'POST', body }).then((r) => r.data),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['internal-projects'] }),
   });
 }
 
