@@ -23,7 +23,7 @@ import { createSupabaseAdminClient } from '../supabase-admin';
 import { systemContext } from '../system-context';
 import { statsPeriod } from './dashboard';
 import { loadSmtpAccount } from './mail-account';
-import { reportProblem, resolveProblem } from './platform';
+import { problemDetail, reportProblem, resolveProblem } from './platform';
 import { getSettings } from './workspace';
 
 /** Início de um dia de Lisboa (AAAA-MM-DD) em UTC. */
@@ -157,7 +157,7 @@ export async function runWeeklyReports(options: { appUrl: string; dryRun?: boole
       results.push({ workspace_id: row.id, status: 'sent', sent_to: emails.length });
       await resolveProblem(row.id, 'weekly_report', 'weekly');
     } catch (e) {
-      const message = e instanceof ApiError ? (e.detail ?? e.title) : 'Erro inesperado.';
+      const message = problemDetail(e);
       results.push({ workspace_id: row.id, status: 'error', error: message });
       await reportProblem(row.id, { area: 'weekly_report', key: 'weekly', title: 'O resumo da semana não foi enviado', detail: message });
     }

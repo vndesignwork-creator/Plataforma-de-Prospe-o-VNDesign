@@ -16,6 +16,16 @@ import { teamNames } from './team';
 
 const missing = (e: { code?: string } | null) => !!e && ['42P01', 'PGRST205', 'PGRST202', '42883'].includes(e.code ?? '');
 
+/**
+ * O que escrever no detalhe de um problema. Guarda sempre a mensagem real: sem ela,
+ * um "Erro inesperado." no ecrã do Estado da plataforma não diz o que correu mal.
+ */
+export function problemDetail(e: unknown): string {
+  if (e instanceof ApiError) return e.detail ?? e.title;
+  const message = e instanceof Error ? e.message : String(e);
+  return message.trim() || 'Erro inesperado.';
+}
+
 /** O cron acabou de correr (chama-se no fim de cada corrida). */
 export async function cronHeartbeat(job: 'reminders' | 'digest'): Promise<void> {
   const { error } = await createSupabaseAdminClient().rpc('vnd_cron_heartbeat', { p_job: job });

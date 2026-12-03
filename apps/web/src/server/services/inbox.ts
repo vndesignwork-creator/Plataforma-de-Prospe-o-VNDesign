@@ -36,7 +36,7 @@ import { loadImapAccount, saveImapState } from './mail-account';
 import { forgetOpensBeforeBounce } from './email-tracking';
 import { alertUser } from './push';
 import { getSettings } from './workspace';
-import { reportProblem, resolveProblem } from './platform';
+import { problemDetail, reportProblem, resolveProblem } from './platform';
 
 /** Na primeira leitura, olha só para os últimos dias. */
 const FIRST_READ_DAYS = 14;
@@ -319,7 +319,7 @@ export async function checkAllInboxes(options: { dryRun?: boolean; now?: Date } 
       results.push({ ...row, status: 'checked', replies: checked.replies.length });
       await resolveProblem(row.workspace_id, 'mailbox', row.user_id);
     } catch (e) {
-      const message = e instanceof ApiError ? (e.detail ?? e.title) : 'Erro inesperado.';
+      const message = problemDetail(e);
       results.push({ ...row, status: 'error', error: message });
       // Estado da plataforma: as respostas dos leads deixam de ser lidas até se resolver.
       await reportProblem(row.workspace_id, {
