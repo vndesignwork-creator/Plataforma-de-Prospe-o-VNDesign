@@ -168,8 +168,8 @@ function CronStatus({ schedules }: { schedules: LeadGenerationSchedule[] }) {
     <p role="alert" className="mx-4 mb-3 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <span>
-        O agendador não está a correr: as pesquisas automáticas só arrancam com o cron dos lembretes ligado na Hostinger (hPanel → Avançado → Cron Jobs, de 5 em
-        5 minutos). Entretanto podes usar “Correr agora”.
+        O agendador não está a correr: as pesquisas automáticas só arrancam com a tarefa dos lembretes ligada no servidor (xCloud → Tools → Cron Jobs, de 5 em 5
+        minutos). Entretanto podes usar “Correr agora”.
       </span>
     </p>
   );

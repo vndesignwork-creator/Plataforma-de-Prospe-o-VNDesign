@@ -12,7 +12,7 @@ const WHILE_UPDATING_MS = 10_000;
 
 /**
  * Faixa no topo do ecrã (as notificações aparecem em baixo):
- *  - "A plataforma está a ser atualizada" enquanto o servidor não responde (publicação na Hostinger);
+ *  - "A plataforma está a ser atualizada" enquanto o servidor não responde (publicação em curso);
  *  - "Há uma versão nova" quando a versão publicada já não é a deste separador (botão Atualizar).
  * Verifica de 5 em 5 minutos, ao voltar ao separador e quando um pedido à API falha.
  */

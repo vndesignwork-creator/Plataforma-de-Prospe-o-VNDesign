@@ -1,6 +1,6 @@
 /**
  * Versão da plataforma e estado do servidor — para avisar quando foi publicada uma
- * versão nova ou quando a Hostinger está a publicar (o servidor fica uns segundos em baixo).
+ * versão nova ou quando está a ser publicada (o servidor fica uns segundos em baixo).
  */
 
 /** A versão que este separador tem aberta (fixada no build). */

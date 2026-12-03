@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: 'A atualizar' };
 
 /**
  * Mostrada pelo service worker quando o servidor responde 502/503/504 ou não responde
- * (a Hostinger está a publicar uma versão nova). Fica guardada no telemóvel/browser,
+ * (está a ser publicada uma versão nova). Fica guardada no telemóvel/browser,
  * por isso não pode depender dos ficheiros do build (mudam a cada publicação): estilos
  * e script estão aqui dentro. Volta sozinha à página pedida quando o servidor responder.
  */

@@ -1,7 +1,7 @@
 /**
  * Resumo diário por email: follow-ups em atraso, de hoje e dos próximos 7 dias.
  * Corre a partir de /api/v1/cron/daily-digest (Vercel Cron, tarefa agendada no
- * Coolify/Hostinger) ou de um envio de teste nas Definições.
+ * Coolify/xCloud) ou de um envio de teste nas Definições.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {

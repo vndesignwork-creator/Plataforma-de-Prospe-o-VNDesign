@@ -1,7 +1,7 @@
 /**
  * Endereço público da plataforma (ex.: https://leads.vndesign.pt).
  *
- * Atrás do proxy da Hostinger, `request.url` é o endereço interno do servidor
+ * Atrás do proxy do alojamento (Nginx), `request.url` é o endereço interno do servidor
  * Node (ex.: http://0.0.0.0:3000), que o browser não consegue abrir. Por isso os
  * redirecionamentos usam, por esta ordem: APP_URL, os cabeçalhos X-Forwarded-*
  * do proxy e, só em último caso, o endereço do pedido.

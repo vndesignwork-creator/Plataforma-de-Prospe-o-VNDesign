@@ -562,7 +562,7 @@ function LlmsTab({ geo }: { geo: LeadGeo }) {
           <Download className="h-3.5 w-3.5" aria-hidden /> Descarregar
         </Button>
       </CodeBox>
-      <p className="text-xs text-muted">No WordPress: envia o ficheiro para a pasta principal do site (gestor de ficheiros da Hostinger ou FTP).</p>
+      <p className="text-xs text-muted">No WordPress: envia o ficheiro para a pasta principal do site (gestor de ficheiros do alojamento ou FTP).</p>
     </div>
   );
 }

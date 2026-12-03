@@ -1,6 +1,6 @@
 /**
  * Estado da plataforma (Definições → Estado da plataforma):
- *  - quando correram as tarefas automáticas (cron do hPanel: lembretes de 5 em 5 minutos e o
+ *  - quando correram as tarefas automáticas (cron do servidor: lembretes de 5 em 5 minutos e o
  *    resumo diário) e um aviso (sino + email) quando param;
  *  - os problemas em segundo plano (um email que não saiu, uma caixa de email que não liga,
  *    um erro inesperado), juntos por tipo, com quantas vezes aconteceram.
@@ -215,7 +215,7 @@ export async function checkCronStaleness(now = Date.now()): Promise<number> {
       if (row.stale_alerted_at && row.stale_alerted_at > row.reminders_at) continue;
       const since = formatDateTime(row.reminders_at);
       const title = '⚠️ As tarefas automáticas pararam';
-      const body = `Não correm desde ${since}: os lembretes, a verificação dos sites e a leitura dos emails estão parados. Vê o cron no hPanel.`;
+      const body = `Não correm desde ${since}: os lembretes, a verificação dos sites e a leitura dos emails estão parados. Vê as tarefas agendadas no servidor.`;
       for (const userId of await owners(row.workspace_id)) {
         await saveAlert(row.workspace_id, userId, { kind: 'system', title, body, url: '/definicoes/estado', tag: `cron-stale-${row.reminders_at}` });
         if (isMailConfigured()) {
@@ -225,8 +225,8 @@ export async function checkCronStaleness(now = Date.now()): Promise<number> {
             await sendMail({
               to,
               subject: 'As tarefas automáticas da VNDesign Leads pararam',
-              text: `${body}\n\nO que fazer: no hPanel → Avançado → Tarefas Cron, confirma que a tarefa dos lembretes (de 5 em 5 minutos) está lá e ativa. Os pormenores estão na plataforma, em Definições → Estado da plataforma.`,
-              html: `<p>${body}</p><p><strong>O que fazer:</strong> no hPanel → Avançado → Tarefas Cron, confirma que a tarefa dos lembretes (de 5 em 5 minutos) está lá e ativa.</p><p>Os pormenores estão na plataforma, em Definições → Estado da plataforma.</p>`,
+              text: `${body}\n\nO que fazer: no xCloud → Tools → Cron Jobs, confirma que a tarefa dos lembretes (de 5 em 5 minutos) está lá e ativa. Os pormenores estão na plataforma, em Definições → Estado da plataforma.`,
+              html: `<p>${body}</p><p><strong>O que fazer:</strong> no xCloud → Tools → Cron Jobs, confirma que a tarefa dos lembretes (de 5 em 5 minutos) está lá e ativa.</p><p>Os pormenores estão na plataforma, em Definições → Estado da plataforma.</p>`,
             }).catch((e) => console.warn('[estado] email', e instanceof Error ? e.message : e));
           }
         }

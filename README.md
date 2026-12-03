@@ -408,7 +408,7 @@ português) com as mesmas colunas — pode ser reimportado sem mapear nada.
 
 ### Configurar o email (resumo diário)
 
-Em `apps/web/.env.local` (ou nas variáveis da Hostinger/Vercel):
+Em `apps/web/.env.local` (ou nas variáveis de ambiente do alojamento):
 
 ```
 SMTP_HOST=smtp.hostinger.com     # email @vndesign.pt da Hostinger
@@ -433,7 +433,7 @@ Enviar um resumo de teste agora**.
 `Authorization: Bearer <CRON_SECRET>`:
 
 - **Vercel:** já configurado em `apps/web/vercel.json` (06:45 UTC); define `CRON_SECRET` no projeto.
-- **Hostinger** (hPanel → Avançado → Cron Jobs), comando:
+- **xCloud** (site → Tools → Cron Jobs, frequência *Custom* `45 6 * * *`), comando:
   `curl -s -H "Authorization: Bearer <CRON_SECRET>" https://leads.vndesign.pt/api/v1/cron/daily-digest`
 - **Coolify:** *Scheduled Tasks* com o mesmo `curl`.
 
@@ -444,7 +444,7 @@ O mesmo cron envia também as **notificações push** a todos os dispositivos at
 **Lembretes das tarefas** (sino 🔔 no cartão Tarefas: dia e hora) — outro cron, **de 5 em 5
 minutos**, envia a notificação quando chega a hora (e lança as pesquisas automáticas do gerador de leads e lê as caixas de entrada para detetar respostas):
 
-- **Hostinger** (hPanel → Avançado → Cron Jobs, "a cada 5 minutos"), comando:
+- **xCloud** (site → Tools → Cron Jobs, frequência *Every Five Minutes*), comando:
   `curl -s -H "Authorization: Bearer <CRON_SECRET>" https://leads.vndesign.pt/api/v1/cron/reminders`
 - Com a plataforma aberta, o lembrete aparece também como aviso no ecrã.
 
@@ -533,7 +533,7 @@ O texto usa os dados do lead, a última análise do site e os argumentos de vend
 - No PC, na pasta do projeto, corre `npm run ai-key`. Cola a chave quando for pedida (não
   aparece no ecrã). O comando testa-a junto da Anthropic e só a grava no
   `apps/web/.env.local` se for aceite. `npm run ai-key -- --test` volta a testar a chave gravada.
-- Na Hostinger, define `ANTHROPIC_API_KEY` nas variáveis de ambiente.
+- Em produção, define `ANTHROPIC_API_KEY` nas variáveis de ambiente do alojamento.
 - O modelo por omissão é `claude-opus-5-5`; podes mudá-lo com `ANTHROPIC_MODEL`.
 - O estado da configuração aparece em **Definições → Propostas e IA**.
 
@@ -1029,39 +1029,76 @@ Invoke-RestMethod "http://localhost:3000/api/v1/leads?status=contactado&due=over
    - acrescenta `https://<o-teu-domínio>/auth/callback` aos *Redirect URLs*.
 5. Migrações: corre `npx supabase db push` (ou automatiza no CI) antes de cada deploy que as altere.
 
-### Hostinger (plano Business ou Cloud — Node.js Apps)
+### xCloud (VPS) — alojamento atual
 
-O projeto tem um build "standalone" pensado para isto (`npm run build:standalone`).
-A base de dados fica no **Supabase na nuvem** (ver Opção A acima).
+A plataforma corre num VPS gerido pelo [xCloud](https://xcloud.host), em
+`https://leads.vndesign.pt`. A base de dados fica no **Supabase na nuvem** (Opção A acima)
+e o email continua alojado à parte.
+
+**Criar o site:** *Sites → Add Site → Deploy via Git → Native app (Node.js)*, escolhendo este
+repositório e o ramo a publicar.
+
+| Campo | Valor |
+|---|---|
+| App Type | Node.js |
+| Serving mode | **SSR (Node process)** — não "Static build" |
+| Application Port | `3000` |
+| Start Command | `node apps/web/.next/standalone/apps/web/server.js` |
+| Node.js Version | 24 |
+| Database Management | **No Database** (o Supabase é externo) |
+| .env File Path | `apps/web/.env` |
+| Auto-deploy on push | ligado (webhook no GitHub) |
+| Release mode | ligado (publicações sem downtime + rollback) |
+
+**Build & deploy script** (corre a cada publicação, antes do arranque):
+
+```bash
+if [ -n "$XCLOUD_NPM" ]; then
+  export PATH="$(dirname "$XCLOUD_NPM"):$PATH"
+fi
+
+npm ci --no-audit --no-fund
+npm run build:standalone
+
+# O servidor standalone arranca dentro da pasta dele e é lá que procura as variáveis.
+if [ -f apps/web/.env ]; then
+  cp apps/web/.env apps/web/.next/standalone/apps/web/.env
+  echo "OK: .env copiado para o servidor standalone"
+else
+  echo "AVISO: apps/web/.env nao encontrado"
+fi
+```
+
+Pormenores que custam uma tarde se forem esquecidos:
+
+- O `.env` tem de ficar em **`apps/web/.env`** (não na raiz): é lá que o Next o lê durante o
+  build, e as `NEXT_PUBLIC_*` são embutidas nesse momento. A cópia no fim do script leva-o
+  também para dentro da pasta do servidor standalone, que é onde ele o procura em execução.
+- O build é `build:standalone`, nunca `build`: sem ele não existe `server.js` e o arranque falha.
+- Não há `nvm` no servidor — a versão do Node escolhe-se nas definições do site.
+- **O domínio não se pode mudar com o Release mode ligado.** Para o mudar: desligar em
+  *Git → Release mode*, mudar em *Domain → Go Live*, voltar a ligar e publicar outra vez.
+- Com o repositório **privado**, o xCloud deixa de conseguir clonar por HTTPS: é preciso
+  *Git → Switch to SSH with a deploy key* **antes** de o tornar privado.
+
+**Tarefas agendadas** (*Tools → Cron Jobs*), com o `CRON_SECRET` das variáveis:
+
+| Frequência | Comando |
+|---|---|
+| Every Five Minutes | `curl -s -H "Authorization: Bearer <CRON_SECRET>" https://leads.vndesign.pt/api/v1/cron/reminders` |
+| Custom `45 6 * * *` | `curl -s -H "Authorization: Bearer <CRON_SECRET>" https://leads.vndesign.pt/api/v1/cron/daily-digest` |
+
+**DNS (Cloudflare):** registo `A` de `leads` para o IP do servidor, em **"Somente DNS"**
+(nuvem cinzenta). Com o proxy ligado a emissão do certificado Let's Encrypt não funciona, e o
+limite de 100 s do plano gratuito corta pedidos longos (PDF, análise de sites).
+
+**Supabase** (*Authentication → URL Configuration*): *Site URL* = `https://leads.vndesign.pt`
+e `https://leads.vndesign.pt/auth/callback` nos *Redirect URLs*.
 
 **Assistente:** `npm run publicar` verifica o projeto Supabase na nuvem (chaves, migrações,
-registo público desligado), cria o teu utilizador se faltar e escreve as variáveis da
-Hostinger em `.env.hostinger.local` (só no teu computador). Depois de publicar,
-`npm run publicar -- --verificar` confirma o site no ar (login, API, HTTPS, PWA e cron).
-
-1. hPanel → **Websites → Adicionar website → Node.js Apps** → ligar o **GitHub** e escolher
-   este repositório e o ramo a publicar.
-2. **Definições de build** (se a Hostinger detetar `apps/web` como pasta, muda para a raiz):
-
-   | Campo | Valor |
-   |---|---|
-   | Framework | Other (ou Express/Node, se não houver "Other") |
-   | Root directory | `/` (raiz do repositório — **não** `apps/web`) |
-   | Node.js | 24.x (ou 22.x) |
-   | Build script | `build:standalone` |
-   | Output directory | `apps/web/.next/standalone` |
-   | Entry file | `apps/web/.next/standalone/apps/web/server.js` |
-
-3. **Variáveis de ambiente:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-   `SUPABASE_SECRET_KEY` e `HOSTNAME=0.0.0.0` (mais, se usares: `SMTP_*`, `APP_URL`,
-   `CRON_SECRET`, `PAGESPEED_API_KEY`, `VAPID_*`, `ANTHROPIC_API_KEY` — ver `.env.example`). A Hostinger injeta-as no build e na execução;
-   cada alteração precisa de um novo deploy.
-4. Associa o domínio (ex.: `leads.vndesign.pt`) e confirma que o SSL está ativo.
-5. No Supabase (*Authentication → URL Configuration*): *Site URL* = `https://leads.vndesign.pt`
-   e acrescenta `https://leads.vndesign.pt/auth/callback` aos *Redirect URLs*.
-
-O root directory tem de ser a raiz porque a web usa o pacote interno `packages/core`;
-com `apps/web` sozinho a instalação falha.
+registo público desligado), cria o teu utilizador se faltar e escreve as variáveis do
+alojamento em `.env.hostinger.local` (só no teu computador — o nome é herdado do alojamento
+anterior). `npm run publicar -- --verificar` confirma o site no ar (login, API, HTTPS, PWA e cron).
 
 ### Coolify (Docker)
 

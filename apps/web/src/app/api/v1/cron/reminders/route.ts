@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
  * avança os pomodoros que acabaram com a
  * app fechada (notificação "Pausa" / "Volta ao trabalho") e verifica os sites dos
  * clientes vigiados (de hora a hora cada um).
- * Chamar de 5 em 5 minutos (cron do hPanel).
+ * Chamar de 5 em 5 minutos (tarefa agendada do servidor).
  * Autenticação: "Authorization: Bearer CRON_SECRET". ?dry_run=true não envia.
  */
 async function handler(req: Request) {

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Estado da plataforma: as tarefas automáticas (cron do hPanel) e os problemas em segundo
+ * Estado da plataforma: as tarefas automáticas (cron do servidor) e os problemas em segundo
  * plano. Também a faixa do Dashboard quando as tarefas automáticas param (dono e administradores).
  */
 import { PROBLEM_AREA_LABELS, formatDateTime, type CronState, type PlatformStatus } from '@vndesign/core';
@@ -156,7 +156,7 @@ export function PlatformStatusView() {
   return (
     <div className="flex flex-col gap-6">
       <Card>
-        <CardHeader title="Tarefas automáticas" description="O que a plataforma faz sozinha, chamada pelas tarefas agendadas (cron) do hPanel." />
+        <CardHeader title="Tarefas automáticas" description="O que a plataforma faz sozinha, chamada pelas tarefas agendadas (cron) do servidor." />
         <div className="px-5 pb-5">
           <ul aria-label="Tarefas automáticas" className="flex flex-col">
             <CronRow
@@ -178,7 +178,7 @@ export function PlatformStatusView() {
             <div className="mt-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
               <p className="font-medium">O que fazer</p>
               <ol className="mt-1 list-decimal pl-5 text-muted">
-                <li>No hPanel, abre Websites → leads.vndesign.pt → Avançado → Tarefas Cron.</li>
+                <li>No xCloud, abre o site leads.vndesign.pt → Tools → Cron Jobs.</li>
                 <li>Confirma que estão lá as duas tarefas (os lembretes de 5 em 5 minutos e o resumo diário) e que estão ativas.</li>
                 <li>Se faltar alguma, volta a criá-la como estava (o endereço e o CRON_SECRET estão no guia de instalação).</li>
               </ol>
@@ -205,8 +205,8 @@ export function PlatformStatusView() {
             <p className="mt-2 font-medium">O que fazer</p>
             <ol className="mt-1 list-decimal pl-5 text-muted">
               <li>Gera um texto aleatório longo (40 caracteres ou mais) e guarda-o num sítio seguro.</li>
-              <li>No hPanel, nas variáveis da aplicação, cria <code className="font-mono">AI_KEYS_SECRET</code> com esse texto.</li>
-              <li>Faz Redeploy. Enquanto a variável não mudar, tudo continua a abrir como está.</li>
+              <li>No xCloud, em Node.js → Environment, cria <code className="font-mono">AI_KEYS_SECRET</code> com esse texto.</li>
+              <li>Reinicia a aplicação. Enquanto a variável não mudar, tudo continua a abrir como está.</li>
             </ol>
             <p className="mt-2 text-xs text-muted">Depois de definida, nunca a mudes sem voltares a escrever as palavras-passe e as chaves de IA.</p>
           </div>
