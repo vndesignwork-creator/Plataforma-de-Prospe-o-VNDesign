@@ -18,7 +18,7 @@
  * de origem. Um segredo que não abra com nenhuma das chaves fica como está.
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import { cleanSecret, readEnvFile, secretHint } from './lib.mjs';
+import { cleanSecret, readEnvFile } from './lib.mjs';
 
 const VERSION = 'v1';
 const GRAVAR = process.argv.includes('--gravar');
@@ -75,8 +75,9 @@ const rest = async (path, init = {}) => {
 };
 
 console.log(`\nProjeto: ${url}`);
-console.log(`Chave antiga: ${secretHint(antiga)}`);
-console.log(`Chave nova:   ${secretHint(nova)}`);
+// Só o tamanho: nem um pedaço das chaves vai para o ecrã (podia acabar num screenshot).
+console.log(`Chave antiga: ${antiga.length} carateres`);
+console.log(`Chave nova:   ${nova.length} carateres`);
 console.log(GRAVAR ? '\nModo: GRAVAR\n' : '\nModo: só mostrar (usa --gravar para gravar a sério)\n');
 
 const total = { ok: 0, ja: 0, falhou: 0 };
