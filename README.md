@@ -411,10 +411,10 @@ português) com as mesmas colunas — pode ser reimportado sem mapear nada.
 Em `apps/web/.env.local` (ou nas variáveis de ambiente do alojamento):
 
 ```
-SMTP_HOST=smtp.hostinger.com     # email @vndesign.pt da Hostinger
-SMTP_PORT=465
-SMTP_USER=leads@vndesign.pt
-SMTP_PASS=<palavra-passe da caixa de email>
+SMTP_HOST=smtp-relay.brevo.com   # Brevo (Settings → SMTP & API)
+SMTP_PORT=587                    # 587 = STARTTLS; a 465 o Brevo não responde
+SMTP_USER=<o login que o Brevo mostra, não é o teu email>
+SMTP_PASS=<a chave SMTP gerada no Brevo>
 SMTP_FROM=VNDesign Leads <leads@vndesign.pt>
 APP_URL=https://leads.vndesign.pt
 CRON_SECRET=<um texto aleatório longo>
@@ -424,6 +424,20 @@ AI_KEYS_SECRET=<outro texto aleatório longo>   # cifra as palavras-passe dos ac
 > **AI_KEYS_SECRET:** sem ela, a cifra usa a chave do Supabase — se um dia a mudares, as
 > palavras-passe guardadas deixam de abrir. Define-a uma vez e não lhe mexas (Definições →
 > Estado da plataforma avisa quando falta).
+
+**Como o email está montado** (três caminhos, todos gratuitos):
+
+| O quê | Por onde | Remetente |
+|---|---|---|
+| Emails aos leads (pela plataforma) | Gmail do utilizador, em *Definições → Email de envio* | a caixa dele |
+| Email do sistema (resumo, convites, recuperar palavra-passe) | Brevo, com as variáveis `SMTP_*` acima | `leads@vndesign.pt` |
+| Formulário do site (WordPress + FluentSMTP) | Brevo, os mesmos dados | `geral@vndesign.pt` |
+
+O domínio está autenticado no Brevo (DKIM, DMARC e o subdomínio `em.vndesign.pt` para os
+links). Para **receber** em `@vndesign.pt` usa-se o **Cloudflare Email Routing**, com uma
+regra *catch-all* que entrega tudo no Gmail — não há caixas de correio a pagar. A regra
+catch-all nasce com a ação **Descartar**: trocá-la por *Enviar para um e-mail* é obrigatório,
+senão o correio é apagado em silêncio.
 
 Em desenvolvimento, o Supabase local inclui o **Mailpit**: usa `SMTP_HOST=127.0.0.1` e
 `SMTP_PORT=54325` e vê os emails em http://127.0.0.1:54324. Testa em **Definições →
@@ -1049,6 +1063,7 @@ repositório e o ramo a publicar.
 | .env File Path | `apps/web/.env` |
 | Auto-deploy on push | ligado (webhook no GitHub) |
 | Release mode | ligado (publicações sem downtime + rollback) |
+| Shared between releases | `apps/web/.env` — **obrigatório** (ver abaixo) |
 
 **Build & deploy script** (corre a cada publicação, antes do arranque):
 
@@ -1061,12 +1076,11 @@ npm ci --no-audit --no-fund
 npm run build:standalone
 
 # O servidor standalone arranca dentro da pasta dele e é lá que procura as variáveis.
-if [ -f apps/web/.env ]; then
-  cp apps/web/.env apps/web/.next/standalone/apps/web/.env
-  echo "OK: .env copiado para o servidor standalone"
-else
-  echo "AVISO: apps/web/.env nao encontrado"
-fi
+# Com o release mode o ficheiro só lá é posto depois deste script correr, por isso
+# deixamos uma ligação em vez de uma cópia: resolve-se sozinha quando ele chegar.
+mkdir -p apps/web/.next/standalone/apps/web
+ln -sfn ../../../../.env apps/web/.next/standalone/apps/web/.env
+echo "Ligacao do .env criada"
 ```
 
 Pormenores que custam uma tarde se forem esquecidos:
@@ -1076,6 +1090,11 @@ Pormenores que custam uma tarde se forem esquecidos:
   também para dentro da pasta do servidor standalone, que é onde ele o procura em execução.
 - O build é `build:standalone`, nunca `build`: sem ele não existe `server.js` e o arranque falha.
 - Não há `nvm` no servidor — a versão do Node escolhe-se nas definições do site.
+- **Com o Release mode ligado, `apps/web/.env` tem de estar em *Git → Shared between
+  releases*.** Cada publicação vai para uma pasta nova e só leva o que está declarado ali;
+  o xCloud partilha o `.env` da raiz, não o nosso. Sem isso a versão nova arranca sem
+  variáveis, a primeira página dá 500, a verificação de saúde recusa-a (`BAD_RELEASE`) e o
+  site fica na versão anterior — com o build a dizer que correu bem.
 - **O domínio não se pode mudar com o Release mode ligado.** Para o mudar: desligar em
   *Git → Release mode*, mudar em *Domain → Go Live*, voltar a ligar e publicar outra vez.
 - Com o repositório **privado**, o xCloud deixa de conseguir clonar por HTTPS: é preciso
