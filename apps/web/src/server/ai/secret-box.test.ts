@@ -18,9 +18,13 @@ describe('trocar a chave de cifra sem perder nada', () => {
   const antiga = 'chave-antiga-de-teste-com-tamanho-suficiente';
   const nova = 'chave-nova-de-teste-com-tamanho-suficiente';
 
+  const supabase = process.env.SUPABASE_SECRET_KEY;
+
   afterEach(() => {
     delete process.env.AI_KEYS_SECRET;
     delete process.env.AI_KEYS_SECRET_PREVIOUS;
+    if (supabase === undefined) delete process.env.SUPABASE_SECRET_KEY;
+    else process.env.SUPABASE_SECRET_KEY = supabase;
   });
 
   it('o que foi cifrado com a chave antiga continua a abrir enquanto ela for a anterior', () => {
@@ -67,6 +71,17 @@ describe('trocar a chave de cifra sem perder nada', () => {
 
     process.env.AI_KEYS_SECRET_PREVIOUS = antiga;
     expect(verifySigned(assinado, 'free-audit-request')).toBe('ws.lead.2026-01-01T00:00:00Z');
+  });
+
+  it('o que foi cifrado antes de existir a AI_KEYS_SECRET continua a abrir', () => {
+    // Antes, a cifra usava a chave do Supabase. Ao estrear a AI_KEYS_SECRET, nada
+    // se perde: a do Supabase é sempre tentada como anterior.
+    process.env.SUPABASE_SECRET_KEY = 'chave-do-supabase-de-teste-comprida';
+    const guardado = sealSecret('palavra-passe-antiga');
+
+    process.env.AI_KEYS_SECRET = nova;
+    expect(openSecret(guardado)).toBe('palavra-passe-antiga');
+    expect(sealedWithCurrentKey(guardado)).toBe(false);
   });
 
   it('um texto que não abre com nenhuma das chaves dá null', () => {

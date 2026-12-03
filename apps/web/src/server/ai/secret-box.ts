@@ -6,21 +6,27 @@
  * A chave de cifra vem de AI_KEYS_SECRET ou, se não existir, da SUPABASE_SECRET_KEY
  * (HKDF).
  *
- * **Trocar de chave sem perder nada:** põe a nova em AI_KEYS_SECRET e a antiga em
- * AI_KEYS_SECRET_PREVIOUS. O que foi cifrado com a antiga continua a abrir, e o que
- * se gravar de novo já usa a nova. Depois corre `npm run recifrar` para passar tudo
- * para a nova e tira a AI_KEYS_SECRET_PREVIOUS.
+ * **Trocar de chave sem perder nada:** põe a nova em AI_KEYS_SECRET e, se já havia
+ * uma AI_KEYS_SECRET antes, a antiga em AI_KEYS_SECRET_PREVIOUS (vindo da chave do
+ * Supabase não é preciso: essa é sempre tentada). O que foi cifrado com a antiga
+ * continua a abrir, e o que se gravar de novo já usa a nova. Depois corre
+ * `npm run recifrar` para passar tudo para a nova.
  */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const VERSION = 'v1';
 
-/** A chave em uso e, a seguir, a anterior (se houver): para trocar de chave sem perder o que já está cifrado. */
+/**
+ * A chave em uso primeiro e, a seguir, as anteriores: para trocar de chave sem
+ * perder o que já está cifrado. A chave do Supabase entra sempre como anterior,
+ * porque era ela que cifrava antes de existir a AI_KEYS_SECRET.
+ */
 function secrets(): string[] {
-  const current = process.env.AI_KEYS_SECRET || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabase = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const current = process.env.AI_KEYS_SECRET?.trim() || supabase;
   if (!current) throw new Error('Falta AI_KEYS_SECRET (ou SUPABASE_SECRET_KEY) no servidor para cifrar os segredos guardados.');
-  const previous = process.env.AI_KEYS_SECRET_PREVIOUS?.trim();
-  return previous && previous !== current ? [current, previous] : [current];
+  const older = [process.env.AI_KEYS_SECRET_PREVIOUS?.trim(), supabase];
+  return [current, ...older.filter((s): s is string => Boolean(s) && s !== current)];
 }
 
 function masterKey(secret: string): Buffer {

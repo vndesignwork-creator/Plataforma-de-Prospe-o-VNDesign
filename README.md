@@ -429,8 +429,9 @@ AI_KEYS_SECRET=<outro texto aleatório longo>   # cifra as palavras-passe dos ac
 dos clientes, a da conta de envio de email, as chaves de IA e a do Turnstile. Trocá-la de
 uma vez deixava tudo isso ilegível, por isso faz-se em três tempos:
 
-1. No servidor, põe a chave nova em `AI_KEYS_SECRET` e a antiga em `AI_KEYS_SECRET_PREVIOUS`
-   (se nunca houve `AI_KEYS_SECRET`, a antiga é a `SUPABASE_SECRET_KEY`). Reinicia. Tudo
+1. No servidor, põe a chave nova em `AI_KEYS_SECRET`. Se já havia uma `AI_KEYS_SECRET`
+   antes, põe a antiga em `AI_KEYS_SECRET_PREVIOUS`; se é a primeira vez, não é preciso
+   (a `SUPABASE_SECRET_KEY`, que cifrava até aqui, é sempre tentada). Reinicia. Tudo
    continua a abrir: o que foi cifrado com a antiga é lido com ela, o que se grava de novo
    já usa a nova.
 2. No teu computador, com as duas chaves no ambiente ou no `.env.hostinger.local`:
@@ -443,7 +444,8 @@ uma vez deixava tudo isso ilegível, por isso faz-se em três tempos:
    Abre cada segredo com a antiga e volta a cifrá-lo com a nova. Antes de gravar, confirma
    que o texto recifrado volta a abrir; se algum não abrir com nenhuma das chaves, fica como
    está e é indicado no fim.
-3. Tira o `AI_KEYS_SECRET_PREVIOUS` das variáveis do servidor e reinicia.
+3. Tira o `AI_KEYS_SECRET_PREVIOUS` das variáveis do servidor, se o tiveres posto, e
+   reinicia.
 
 **Como o email está montado** (três caminhos, todos gratuitos):
 
