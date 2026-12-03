@@ -434,7 +434,9 @@ uma vez deixava tudo isso ilegível, por isso faz-se em três tempos:
    (a `SUPABASE_SECRET_KEY`, que cifrava até aqui, é sempre tentada). Reinicia. Tudo
    continua a abrir: o que foi cifrado com a antiga é lido com ela, o que se grava de novo
    já usa a nova.
-2. No teu computador, com as duas chaves no ambiente ou no `.env.hostinger.local`:
+2. No teu computador, com a chave nova no `.env.hostinger.local` (é esse ficheiro que
+   diz ao comando qual é a base de dados de produção; se faltar, ou se apontar para
+   `127.0.0.1`, o comando pára em vez de mexer na base local):
 
    ```powershell
    npm run recifrar              # mostra o que ia mudar, sem gravar

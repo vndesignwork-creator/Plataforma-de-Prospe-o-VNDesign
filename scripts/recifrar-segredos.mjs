@@ -22,6 +22,8 @@ import { cleanSecret, readEnvFile } from './lib.mjs';
 
 const VERSION = 'v1';
 const GRAVAR = process.argv.includes('--gravar');
+/** Só para testes: deixa correr contra o Supabase local. */
+const LOCAL = process.argv.includes('--local');
 
 const masterKey = (secret) => Buffer.from(hkdfSync('sha256', secret, 'vndesign-leads', 'ai-provider-keys', 32));
 
@@ -47,7 +49,9 @@ function open(sealed, secret) {
 // -----------------------------------------------------------------------------
 // Chaves e ligação
 // -----------------------------------------------------------------------------
-const env = { ...readEnvFile('.env.hostinger.local'), ...readEnvFile('apps/web/.env.local'), ...process.env };
+// O .env.hostinger.local (produção) manda sobre tudo: senão o .env.local do
+// desenvolvimento apontava este comando ao Supabase local, que é a base errada.
+const env = { ...readEnvFile('apps/web/.env.local'), ...process.env, ...readEnvFile('.env.hostinger.local') };
 const url = (env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
 const service = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
 const nova = cleanSecret(env.AI_KEYS_SECRET || '');
@@ -60,6 +64,9 @@ const fail = (msg) => {
 };
 
 if (!url || !service) fail('Faltam NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SECRET_KEY (no .env.hostinger.local ou no ambiente).');
+if (!LOCAL && /^https?:\/\/(127\.|localhost|0\.0\.0\.0|\[::1\])/.test(url)) {
+  fail(`Isto aponta para o Supabase local (${url}), não para o de produção.\nConfirma que o .env.hostinger.local tem o NEXT_PUBLIC_SUPABASE_URL e a SUPABASE_SECRET_KEY do projeto na nuvem.\n(Para recifrar de propósito a base local, acrescenta --local.)`);
+}
 if (!nova) fail('Falta AI_KEYS_SECRET: é a chave NOVA, a que fica a valer.');
 if (!antiga) fail('Falta AI_KEYS_SECRET_PREVIOUS: é a chave ANTIGA, a que cifrou o que está guardado.');
 if (nova === antiga) fail('AI_KEYS_SECRET e AI_KEYS_SECRET_PREVIOUS são iguais: não há nada para trocar.');
