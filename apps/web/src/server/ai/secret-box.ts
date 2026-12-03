@@ -1,37 +1,68 @@
 /**
- * Cifra das chaves de IA guardadas na base de dados (AES-256-GCM).
+ * Cifra dos segredos guardados na base de dados (AES-256-GCM): as palavras-passe
+ * dos acessos dos clientes, a da conta de envio de email, as chaves de IA e a do
+ * Turnstile.
+ *
  * A chave de cifra vem de AI_KEYS_SECRET ou, se não existir, da SUPABASE_SECRET_KEY
- * (HKDF). Se essa chave mudar, as chaves guardadas deixam de abrir e é preciso
- * voltar a colá-las em Definições → Inteligência artificial.
+ * (HKDF).
+ *
+ * **Trocar de chave sem perder nada:** põe a nova em AI_KEYS_SECRET e a antiga em
+ * AI_KEYS_SECRET_PREVIOUS. O que foi cifrado com a antiga continua a abrir, e o que
+ * se gravar de novo já usa a nova. Depois corre `npm run recifrar` para passar tudo
+ * para a nova e tira a AI_KEYS_SECRET_PREVIOUS.
  */
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const VERSION = 'v1';
 
-function masterKey(): Buffer {
-  const secret = process.env.AI_KEYS_SECRET || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error('Falta AI_KEYS_SECRET (ou SUPABASE_SECRET_KEY) no servidor para cifrar as chaves de IA.');
+/** A chave em uso e, a seguir, a anterior (se houver): para trocar de chave sem perder o que já está cifrado. */
+function secrets(): string[] {
+  const current = process.env.AI_KEYS_SECRET || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!current) throw new Error('Falta AI_KEYS_SECRET (ou SUPABASE_SECRET_KEY) no servidor para cifrar os segredos guardados.');
+  const previous = process.env.AI_KEYS_SECRET_PREVIOUS?.trim();
+  return previous && previous !== current ? [current, previous] : [current];
+}
+
+function masterKey(secret: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, 'vndesign-leads', 'ai-provider-keys', 32));
 }
 
+/** Cifra sempre com a chave em uso (nunca com a anterior). */
 export function sealSecret(plain: string): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', masterKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', masterKey(secrets()[0]), iv);
   const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return [VERSION, iv.toString('base64url'), tag.toString('base64url'), data.toString('base64url')].join('.');
 }
 
-/** null se não abrir (chave de cifra mudou ou texto adulterado). */
+/** Tenta a chave em uso e, se não abrir, a anterior. null = não abre com nenhuma (chave perdida ou texto adulterado). */
 export function openSecret(sealed: string): string | null {
   const [version, iv, tag, data] = sealed.split('.');
   if (version !== VERSION || !iv || !tag || !data) return null;
+  for (const secret of secrets()) {
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', masterKey(secret), Buffer.from(iv, 'base64url'));
+      decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+      return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
+    } catch {
+      // chave errada: tenta a seguinte
+    }
+  }
+  return null;
+}
+
+/** Já está cifrado com a chave em uso? (serve ao comando que troca a chave). */
+export function sealedWithCurrentKey(sealed: string): boolean {
+  const [version, iv, tag, data] = sealed.split('.');
+  if (version !== VERSION || !iv || !tag || !data) return false;
   try {
-    const decipher = createDecipheriv('aes-256-gcm', masterKey(), Buffer.from(iv, 'base64url'));
+    const decipher = createDecipheriv('aes-256-gcm', masterKey(secrets()[0]), Buffer.from(iv, 'base64url'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-    return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
+    Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]);
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -41,14 +72,12 @@ export function keyHint(key: string): string {
 }
 
 /** Assina um valor curto (ex.: "leadId.momento"): `valor.assinatura`, para ligações públicas que não se podem adivinhar. */
-function signingKey(purpose: string): Buffer {
-  const secret = process.env.AI_KEYS_SECRET || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret) throw new Error('Falta AI_KEYS_SECRET (ou SUPABASE_SECRET_KEY) no servidor.');
+function signingKey(secret: string, purpose: string): Buffer {
   return Buffer.from(hkdfSync('sha256', secret, 'vndesign-leads', `sign:${purpose}`, 32));
 }
 
 export function signValue(value: string, purpose: string): string {
-  const mac = createHmac('sha256', signingKey(purpose)).update(value).digest('base64url').slice(0, 22);
+  const mac = createHmac('sha256', signingKey(secrets()[0], purpose)).update(value).digest('base64url').slice(0, 22);
   return `${Buffer.from(value).toString('base64url')}.${mac}`;
 }
 
@@ -57,8 +86,11 @@ export function verifySigned(signed: string, purpose: string): string | null {
   const [encoded, mac] = signed.split('.');
   if (!encoded || !mac) return null;
   const value = Buffer.from(encoded, 'base64url').toString('utf8');
-  const expected = createHmac('sha256', signingKey(purpose)).update(value).digest('base64url').slice(0, 22);
   const a = Buffer.from(mac);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b) ? value : null;
+  // Durante uma troca de chave, as assinaturas feitas com a anterior continuam válidas.
+  for (const secret of secrets()) {
+    const b = Buffer.from(createHmac('sha256', signingKey(secret, purpose)).update(value).digest('base64url').slice(0, 22));
+    if (a.length === b.length && timingSafeEqual(a, b)) return value;
+  }
+  return null;
 }

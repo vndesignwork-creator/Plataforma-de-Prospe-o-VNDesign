@@ -28,7 +28,8 @@
     "create-user": "node scripts/create-user.mjs",
     "e2e:limpar": "node scripts/e2e-limpar.mjs",
     "ai-key": "node scripts/set-ai-key.mjs",
-    "publicar": "node scripts/publicar.mjs"
+    "publicar": "node scripts/publicar.mjs",
+    "recifrar": "node scripts/recifrar-segredos.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",
