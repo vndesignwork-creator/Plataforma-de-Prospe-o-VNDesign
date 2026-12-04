@@ -166,6 +166,8 @@ import {
   TeamSchema,
   TeamStatsSchema,
   CollaboratorPersonSchema,
+  BulkFindContactsResultSchema,
+  BulkFindContactsSchema,
   ContactFindingsSchema,
   PomodoroActionSchema,
   PomodoroSchema,
@@ -468,6 +470,14 @@ export function getOpenApiDocument() {
           responses: { '200': ok(data(DuplicateCheckResultSchema)), ...common },
         }),
       },
+      '/leads/find-contacts': {
+        post: op({
+          tags: ['Leads'],
+          summary: 'Procurar contactos em lote (até 25 leads) e guardar o que faltar: telefone, email e site',
+          requestBody: body(BulkFindContactsSchema),
+          responses: { '200': ok(data(BulkFindContactsResultSchema)), ...common },
+        }),
+      },
       '/leads/contact-issues': {
         get: op({
           tags: ['Leads'],
@@ -656,6 +666,13 @@ export function getOpenApiDocument() {
       },
       '/platform/client-error': {
         post: op({ tags: ['Definições'], summary: 'Uma página falhou no navegador (fica no Estado da plataforma)', requestBody: body(ClientErrorReportSchema), responses: { '204': { description: 'Registado' }, ...common } }),
+      },
+      '/platform/mail-test': {
+        post: op({
+          tags: ['Definições'],
+          summary: 'Enviar um email de teste pelo servidor da plataforma (SMTP do sistema; só dono e administradores)',
+          responses: { '200': { description: '{ data: { sent, to, host, detail, hint } }' }, ...common },
+        }),
       },
       '/platform/problems/{id}/resolve': {
         post: op({ tags: ['Definições'], summary: 'Marcar um problema como resolvido', requestParams: { path: idParam }, responses: { '204': { description: 'Resolvido' }, ...withNotFound } }),
@@ -2402,6 +2419,14 @@ export function getOpenApiDocument() {
           responses: { '302': { description: 'Link temporário' }, ...withNotFound },
         }),
       },
+      '/leads/{id}/briefing/references/{index}': {
+        get: op({
+          tags: ['Projetos'],
+          summary: 'Ver uma imagem de referência do briefing (redireciona para um link temporário)',
+          requestParams: { path: z.object({ id: z.uuid(), index: z.string() }) },
+          responses: { '307': { description: 'Link temporário' }, ...withNotFound },
+        }),
+      },
       '/public/briefings/{token}': {
         post: op({
           tags: ['Projetos'],
@@ -2838,6 +2863,14 @@ export function getOpenApiDocument() {
           tags: ['Projetos'],
           summary: 'O caso de estudo em PDF (?download=1 para descarregar)',
           requestParams: { path: leadId, query: z.object({ download: z.enum(['1']).optional() }) },
+          responses: { '200': { description: 'PDF', content: { 'application/pdf': { schema: z.string().meta({ format: 'binary' }) } } }, ...withNotFound },
+        }),
+      },
+      '/leads/{id}/site-manual': {
+        get: op({
+          tags: ['Projetos'],
+          summary: 'O manual do site em PDF, para entregar ao cliente (sem palavras-passe: só onde entrar e com que utilizador)',
+          requestParams: { path: leadId },
           responses: { '200': { description: 'PDF', content: { 'application/pdf': { schema: z.string().meta({ format: 'binary' }) } } }, ...withNotFound },
         }),
       },
