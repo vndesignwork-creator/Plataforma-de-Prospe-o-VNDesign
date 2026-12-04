@@ -773,8 +773,8 @@ export function LeadDetail({ id }: { id: string }) {
 
       {lead.anonymized_at ? (
         <p role="status" className="mb-4 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
-          Lead anonimizado em {formatDateTime(lead.anonymized_at)}. Os dados de contacto foram apagados; mantêm-se só os dados
-          estatísticos.
+          Lead anonimizado em {formatDateTime(lead.anonymized_at)}. Apagou-se tudo o que identificava a empresa; mantêm-se os números para as
+          estatísticas e a contabilidade, e os contratos assinados.
         </p>
       ) : null}
 
@@ -1070,7 +1070,7 @@ function AnonymizeDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Anonimizar lead?"
-      description="Apaga nome, website, morada, contactos, emails e os registos automáticos da linha do tempo. Mantém setor, cidade, estado e valor para as estatísticas."
+      description="Apaga tudo o que identifica a empresa e tudo o que o cliente escreveu. Mantém os números (setor, cidade, estado, valores e pagamentos) para as estatísticas e a contabilidade."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -1082,6 +1082,13 @@ function AnonymizeDialog({
         </>
       }
     >
+      <div className="mb-3 rounded-lg border border-danger/40 bg-danger-soft/40 px-3 py-2 text-sm">
+        <p className="font-medium">Apagam-se também os acessos</p>
+        <p className="text-muted">
+          Endereços, utilizadores e palavras-passe do sistema deste cliente desaparecem e não há como os recuperar. O mesmo para o briefing, os
+          testemunhos, os comentários nas imagens, a vigilância do site e o kit de marca. Os contratos assinados ficam: a lei obriga a guardá-los.
+        </p>
+      </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" checked={dnc} onChange={(e) => setDnc(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
         <span>

@@ -405,6 +405,11 @@ português) com as mesmas colunas — pode ser reimportado sem mapear nada.
   interesse” há mais de N dias são arquivados todas as manhãs (pelo mesmo cron do resumo diário).
 - **Apagar** (ficha ou vários na lista) leva o lead para a **reciclagem**: **Leads → Importar/Exportar → Apagados (reciclagem)** (ou "apagados" no Ctrl+K). Fica lá **30 dias com tudo** (tarefas, pagamentos, horas, propostas, contratos, kit da marca, linha do tempo…); **Repor** volta a pô-lo como estava (o mesmo #). O aviso depois de apagar também tem **Anular**. Depois de 30 dias sai de vez sozinho (no cron diário), com os ficheiros; **Apagar de vez** e **Esvaziar** fazem-no logo. Só o dono ou um administrador vê a reciclagem.
 - **Pedidos RGPD**: *Anonimizar*, ou *Apagar* com "Acrescentar à lista não contactar" — estes apagam **de vez** (não vão para a reciclagem).
+  *Anonimizar* tira tudo o que identifica a empresa e tudo o que o cliente escreveu: ficha, notas, linha do tempo, análises de site, propostas
+  (fica o valor), briefing, testemunhos, comentários nas imagens, pedidos do cliente, kit de marca, perfil do Google, vigilância do site,
+  comparação com concorrentes, "Aparece nas IAs?", o email do convite das reuniões, o assunto dos emails seguidos e **os acessos** (endereço,
+  utilizador e palavra-passe — sem volta atrás). Ficam os números para as estatísticas e a contabilidade (setor, cidade, estado, valores,
+  pagamentos, horas) e os **contratos assinados**, que a lei manda guardar.
 
 ### Configurar o email (resumo diário)
 
