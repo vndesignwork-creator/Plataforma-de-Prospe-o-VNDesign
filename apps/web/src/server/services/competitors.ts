@@ -80,6 +80,9 @@ export async function compareCompetitors(ctx: ApiContext, leadId: string, input:
   const rows: Record<string, unknown>[] = [];
   for (const target of targets) {
     const { record } = await collectAudit(target.url);
+    // Sem pontuação de velocidade guarda-se o motivo (limite do PageSpeed, certificado
+    // inválido): senão a coluna fica num "—" que não explica nada.
+    const pagespeedError = typeof record.metrics.pagespeed_error === 'string' ? record.metrics.pagespeed_error : null;
     rows.push({
       workspace_id: ctx.workspaceId,
       lead_id: leadId,
@@ -92,7 +95,7 @@ export async function compareCompetitors(ctx: ApiContext, leadId: string, input:
       ssl_valid: record.ssl_valid,
       has_viewport: record.has_viewport,
       cms: record.cms,
-      error: record.error?.slice(0, 500) ?? null,
+      error: (record.error ?? pagespeedError)?.slice(0, 500) ?? null,
       checked_at: new Date().toISOString(),
     });
   }

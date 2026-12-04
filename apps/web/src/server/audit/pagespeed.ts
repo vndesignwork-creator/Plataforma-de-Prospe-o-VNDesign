@@ -49,7 +49,7 @@ export async function runPageSpeed(
         ok: false,
         error: key
           ? 'Limite diário do PageSpeed atingido.'
-          : 'Limite do PageSpeed sem chave atingido — configura PAGESPEED_API_KEY.',
+          : 'O Google só dá a pontuação de velocidade a quem tem chave própria: falta a PAGESPEED_API_KEY no servidor.',
       };
     }
     const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;

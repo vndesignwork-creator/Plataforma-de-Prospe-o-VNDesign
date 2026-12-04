@@ -152,7 +152,11 @@ export function CompetitorsPanel({ lead, audit }: { lead: Lead; audit: SiteAudit
                       ) : (
                         siteName(s)
                       )}
-                      {s.status === 'error' ? <span className="block text-xs text-muted">{s.error ?? 'não foi possível analisar'}</span> : null}
+                      {s.status === 'error' ? (
+                        <span className="block text-xs text-muted">{s.error ?? 'não foi possível analisar'}</span>
+                      ) : s.error && s.pagespeed_mobile === null ? (
+                        <span className="block text-xs text-muted">Sem velocidade: {s.error}</span>
+                      ) : null}
                     </th>
                     <td className="py-2 pr-3">
                       <Numero value={s.pagespeed_mobile !== null ? `${s.pagespeed_mobile}/100` : null} melhor={s.pagespeed_mobile === melhorVelocidade} />
