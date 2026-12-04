@@ -5,6 +5,7 @@
 import { daysBetween, entrySeconds, hourlyRate, lastMonths, projectProfit, todayIso, type Profitability } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { selectAllPages } from '../batch';
+import { internalLeadIds } from './internal-projects';
 import { expenseTotals, projectValues } from './project-tools';
 
 type LeadRow = {
@@ -42,16 +43,20 @@ export async function profitability(ctx: ApiContext): Promise<Profitability> {
     selectAllPages<{ lead_id: string; started_at: string; ended_at: string }>((from, to) =>
       ctx.supabase.from('project_time_entries').select('lead_id, started_at, ended_at').eq('workspace_id', ws).not('ended_at', 'is', null).order('id').range(from, to),
     ),
-    selectAllPages<{ amount: number | string; paid_on: string }>((from, to) =>
-      ctx.supabase.from('lead_payments').select('amount, paid_on').eq('workspace_id', ws).gte('paid_on', from_).order('id').range(from, to),
+    selectAllPages<{ lead_id: string; amount: number | string; paid_on: string }>((from, to) =>
+      ctx.supabase.from('lead_payments').select('lead_id, amount, paid_on').eq('workspace_id', ws).gte('paid_on', from_).order('id').range(from, to),
     ),
   ]);
+  // Os projetos próprios ficam de fora da lista de clientes acima: as horas e o
+  // dinheiro deles também não podem entrar no gráfico dos meses.
+  const internal = await internalLeadIds(ctx);
   const [values, expenses] = await Promise.all([projectValues(ctx, leads), expenseTotals(ctx, leads.map((l) => l.id))]);
 
   // Minutos por lead e por mês (hora de Lisboa).
   const minutesByLead = new Map<string, number>();
   const minutesByMonth = new Map<string, number>();
   for (const e of timeRows) {
+    if (internal.has(e.lead_id)) continue;
     const min = entrySeconds(e) / 60;
     minutesByLead.set(e.lead_id, (minutesByLead.get(e.lead_id) ?? 0) + min);
     const month = todayIso(new Date(e.started_at)).slice(0, 7);
@@ -59,6 +64,7 @@ export async function profitability(ctx: ApiContext): Promise<Profitability> {
   }
   const receivedByMonth = new Map<string, number>();
   for (const p of paidRows) {
+    if (internal.has(p.lead_id)) continue;
     const month = p.paid_on.slice(0, 7);
     receivedByMonth.set(month, (receivedByMonth.get(month) ?? 0) + Number(p.amount));
   }

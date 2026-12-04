@@ -108,3 +108,22 @@ test('as regras automáticas não lhes tocam', async ({ page }) => {
   await createInternal(page.request, `Fora das Regras ${run}`);
   expect(await preview()).toBe(antes);
 });
+
+test('o que se recebe num projeto meu não entra no gráfico da rentabilidade', async ({ page }) => {
+  // O gráfico dos meses somava todos os pagamentos do workspace, mesmo os dos
+  // projetos próprios — que nem sequer aparecem na lista de clientes ao lado.
+  const month = new Date().toISOString().slice(0, 7);
+  const recebido = async () => {
+    const data = (await (await page.request.get('/api/v1/stats/profitability')).json()).data as { monthly: { month: string; received: number }[] };
+    return data.monthly.find((m) => m.month === month)?.received ?? 0;
+  };
+
+  const antes = await recebido();
+  const project = await createInternal(page.request, `Receita Interna ${run}`);
+  const pago = await page.request.post(`/api/v1/leads/${project.id}/payments`, {
+    data: { description: `Recebido interno ${run}`, amount: 750, paid_on: new Date().toISOString().slice(0, 10) },
+  });
+  expect(pago.status(), await pago.text()).toBe(201);
+
+  expect(await recebido()).toBe(antes);
+});
