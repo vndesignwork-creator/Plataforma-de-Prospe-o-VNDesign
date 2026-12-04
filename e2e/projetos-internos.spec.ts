@@ -96,3 +96,15 @@ test('o que se gasta ou recebe num projeto meu fica fora da contabilidade', asyn
   const todas = [...report.received.rows, ...report.expenses.rows, ...report.outstanding.rows].map((r) => r.description);
   expect(todas).not.toContain(`Pagamento interno ${run}`);
 });
+
+test('as regras automáticas não lhes tocam', async ({ page }) => {
+  // Um projeto meu fica guardado como "cliente" e sem email: sem o filtro, era
+  // apanhado por uma regra destas e levava etiquetas ou tarefas que não lhe pertencem.
+  const conditions = [{ type: 'status_in', values: ['cliente'] }, { type: 'no_email' }];
+  const preview = async () =>
+    ((await (await page.request.post('/api/v1/automation-rules/preview', { data: { conditions } })).json()).data as { count: number }).count;
+
+  const antes = await preview();
+  await createInternal(page.request, `Fora das Regras ${run}`);
+  expect(await preview()).toBe(antes);
+});

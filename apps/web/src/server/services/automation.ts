@@ -80,7 +80,15 @@ export async function deleteRule(ctx: ApiContext, id: string): Promise<void> {
 }
 
 async function candidates(ctx: ApiContext, ids?: string[]): Promise<Candidate[]> {
-  let query = ctx.supabase.from('leads').select(LEAD_FIELDS).eq('workspace_id', ctx.workspaceId).is('archived_at', null).is('anonymized_at', null);
+  // As regras são do funil: os projetos próprios não levam etiquetas, mudanças de
+  // fase nem tarefas automáticas só porque estão guardados como clientes.
+  let query = ctx.supabase
+    .from('leads')
+    .select(LEAD_FIELDS)
+    .eq('workspace_id', ctx.workspaceId)
+    .eq('internal', false)
+    .is('archived_at', null)
+    .is('anonymized_at', null);
   if (ids) query = query.in('id', ids);
   const { data, error } = await query.order('created_at', { ascending: false }).limit(MAX_LEADS);
   if (error) throw fromPostgrest(error);
