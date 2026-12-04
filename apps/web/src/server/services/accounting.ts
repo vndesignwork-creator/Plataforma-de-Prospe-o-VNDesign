@@ -6,6 +6,7 @@
 import { ACCOUNTING_MONTH, monthLabel, monthRange, todayIso, type AccountingReport } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { fixedCostsOfMonth } from './fixed-costs';
+import { internalLeadIds } from './internal-projects';
 import { ApiError, fromPostgrest } from '../http';
 import { getSettings } from './workspace';
 
@@ -27,9 +28,13 @@ export async function accountingReport(ctx: ApiContext, month: string): Promise<
   ]);
   for (const r of [paid, spent, open]) if (r.error) throw fromPostgrest(r.error);
   type P = { lead_id: string; description: string; amount: number | string; paid_on?: string | null; method?: string | null; spent_on?: string; due_on?: string | null };
-  const paidRows = (paid.data ?? []) as P[];
-  const spentRows = (spent.data ?? []) as P[];
-  const openRows = (open.data ?? []) as P[];
+  // Os projetos próprios são meus, não de clientes: o que se gasta ou recebe neles
+  // não entra no relatório que vai para a contabilidade.
+  const internal = await internalLeadIds(ctx);
+  const mine = (rows: P[]) => rows.filter((r) => !internal.has(r.lead_id));
+  const paidRows = mine((paid.data ?? []) as P[]);
+  const spentRows = mine((spent.data ?? []) as P[]);
+  const openRows = mine((open.data ?? []) as P[]);
   const ids = [...new Set([...paidRows, ...spentRows, ...openRows].map((r) => r.lead_id))];
   const leads = new Map<string, Lead>();
   for (let i = 0; i < ids.length; i += 200) {

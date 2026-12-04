@@ -76,3 +76,23 @@ test('não entram nas estatísticas nem no Plano B', async ({ page }) => {
   const planB = await (await page.request.get('/api/v1/plan-b')).json();
   expect((planB.data.clients as { id: string }[]).some((c) => c.id === project.id)).toBe(false);
 });
+
+test('o que se gasta ou recebe num projeto meu fica fora da contabilidade', async ({ page }) => {
+  await page.request.patch('/api/v1/settings', { data: { features: { accounting_report: true, expenses: true } } });
+  const project = await createInternal(page.request, `Custo Interno ${run}`);
+  const month = new Date().toISOString().slice(0, 7);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const pago = await page.request.post(`/api/v1/leads/${project.id}/payments`, {
+    data: { description: `Pagamento interno ${run}`, amount: 500, paid_on: today },
+  });
+  expect(pago.status(), await pago.text()).toBe(201);
+
+  const report = (await (await page.request.get(`/api/v1/reports/accounting?month=${month}`)).json()).data as {
+    received: { rows: { description: string }[] };
+    expenses: { rows: { description: string }[] };
+    outstanding: { rows: { description: string }[] };
+  };
+  const todas = [...report.received.rows, ...report.expenses.rows, ...report.outstanding.rows].map((r) => r.description);
+  expect(todas).not.toContain(`Pagamento interno ${run}`);
+});
