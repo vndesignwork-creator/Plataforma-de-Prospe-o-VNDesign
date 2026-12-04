@@ -1,14 +1,15 @@
 -- A reciclagem promete guardar o lead "com tudo" durante 30 dias, mas a cópia
--- de segurança só cobria 20 das tabelas do lead. Seis ficavam de fora e, como
--- apagar o lead as apaga em cascata, desapareciam de vez — mesmo repondo o
--- lead logo a seguir:
+-- de segurança cobria 22 das 26 tabelas do lead. Quatro ficavam de fora e,
+-- como apagar o lead as apaga em cascata, desapareciam de vez — mesmo repondo
+-- o lead logo a seguir:
 --
---   client_renewals        renovações e avenças (com os valores e as datas)
---   testimonials           testemunhos do cliente
---   site_monitors          vigilância do site
---   client_requests        pedidos do cliente
---   deliverable_pins       comentários do cliente nas imagens
---   lead_competitor_sites  comparação com os concorrentes
+--   client_renewals   renovações e avenças (com os valores e as datas)
+--   site_monitors     vigilância do site
+--   client_requests   pedidos do cliente
+--   deliverable_pins  comentários do cliente nas imagens
+--
+-- (Os testemunhos e a comparação com concorrentes já lá estavam, cada um
+-- acrescentado na migração que criou a tabela.)
 --
 -- Ficam de fora de propósito, como os temporizadores do Pomodoro:
 --   automation_rule_runs   só diz que uma regra correu; se a regra entretanto
