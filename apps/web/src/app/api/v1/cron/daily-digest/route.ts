@@ -1,4 +1,5 @@
 import { cronAuthorized } from '@/server/cron-auth';
+import { cronStep } from '@/server/cron-step';
 import { handleError, json, problemResponse } from '@/server/http';
 import { publicOrigin } from '@/lib/public-url';
 import { createSupabaseAdminClient } from '@/server/supabase-admin';
@@ -39,42 +40,42 @@ async function handler(req: Request) {
     const url = new URL(req.url);
     const dryRun = url.searchParams.get('dry_run') === 'true';
     // Primeiro o arquivo automático, para o resumo já não contar esses leads.
-    const archived = await autoArchiveLeads(createSupabaseAdminClient(), dryRun);
+    const archived = await cronStep('arquivo automático', () => autoArchiveLeads(createSupabaseAdminClient(), dryRun));
     // Os leads "agora não" com a data de voltar a tentar chegada voltam à prospeção (e ao resumo de hoje).
-    const retried = await retryLostLeads(createSupabaseAdminClient(), dryRun);
+    const retried = await cronStep('voltar a tentar', () => retryLostLeads(createSupabaseAdminClient(), dryRun));
     const [results, push, alerts, leadGeneration, backups, trashPurged, notificationEmails, activitiesPurged, cooling, monthlyUpdates, renewals, rules, prospectWatch, freeAuditFollowUps, weeklyReports, anniversaries, proposalExpiryAlerts] = await Promise.all([
-      sendDailyDigests({ appUrl: publicOrigin(req), dryRun }),
-      sendDailyPushes({ dryRun }),
+      cronStep('resumo diário', () => sendDailyDigests({ appUrl: publicOrigin(req), dryRun })),
+      cronStep('notificações push', () => sendDailyPushes({ dryRun })),
       // O mesmo resumo (atrasados e para hoje) no sino do dono e dos administradores.
-      saveDailyAlerts({ dryRun }),
+      cronStep('avisos no sino', () => saveDailyAlerts({ dryRun })),
       // Se o cron dos lembretes não estiver ligado, as pesquisas automáticas correm pelo menos aqui.
-      runDueSchedules({ appUrl: publicOrigin(req), dryRun }),
+      cronStep('pesquisas automáticas', () => runDueSchedules({ appUrl: publicOrigin(req), dryRun })),
       // Cópia de segurança semanal (no dia escolhido em Definições → Funcionalidades).
-      runWeeklyBackups({ dryRun }),
+      cronStep('cópia de segurança', () => runWeeklyBackups({ dryRun })),
       // Reciclagem: o que foi apagado há mais de 30 dias sai de vez.
-      purgeExpiredTrash({ dryRun }),
+      cronStep('esvaziar a reciclagem', () => purgeExpiredTrash({ dryRun })),
       // Avisos da equipa por email para quem não tem notificações push.
-      sendNotificationEmails({ appUrl: publicOrigin(req), dryRun }),
+      cronStep('avisos da equipa', () => sendNotificationEmails({ appUrl: publicOrigin(req), dryRun })),
       // Limpeza automática dos "Lead editado" antigos (só nos workspaces que a ligaram).
-      purgeOldActivities({ dryRun }),
+      cronStep('limpeza da linha do tempo', () => purgeOldActivities({ dryRun })),
       // Segunda-feira: leads em conversa sem novidades há mais de 14 dias.
-      saveCoolingAlerts({ dryRun }),
+      cronStep('leads a arrefecer', () => saveCoolingAlerts({ dryRun })),
       // Dia 1: ponto de situação mensal (tarefa em cada projeto em curso + aviso).
-      runMonthlyUpdateReminders({ dryRun }),
+      cronStep('ponto de situação mensal', () => runMonthlyUpdateReminders({ dryRun })),
       // Renovações e avenças com a data a chegar: tarefa + aviso (uma vez por data).
-      runRenewalReminders({ dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('renovações', () => runRenewalReminders({ dryRun })),
       // Regras automáticas que dependem do tempo ("parado na fase há N dias").
-      runTimedRules({ dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('regras automáticas', () => runTimedRules({ dryRun })),
       // Leads quentes cujo site se vigia (os de maior pontuação): junta os novos e tira os que saíram.
-      syncProspectWatch({ dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('vigiar sites de leads', () => syncProspectWatch({ dryRun })),
       // Análise grátis: follow-up a quem recebeu o PDF há N dias e não respondeu (uma vez).
-      dryRun ? Promise.resolve({ sent: 0, skipped: 0 }) : runFreeAuditFollowUps().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      dryRun ? Promise.resolve({ sent: 0, skipped: 0 }) : cronStep('follow-up da análise grátis', () => runFreeAuditFollowUps()),
       // Segunda-feira: o resumo da semana por email ao dono e aos administradores.
-      runWeeklyReports({ appUrl: publicOrigin(req), dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('resumo da semana', () => runWeeklyReports({ appUrl: publicOrigin(req), dryRun })),
       // Aniversário do site: um ano depois da entrega, tarefa + aviso (uma vez por ano).
-      runSiteAnniversaries({ dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('aniversários dos sites', () => runSiteAnniversaries({ dryRun })),
       // Propostas enviadas a perder a validade (aviso antes e depois, uma vez cada).
-      runProposalExpiryAlerts({ dryRun }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+      cronStep('propostas a expirar', () => runProposalExpiryAlerts({ dryRun })),
     ]);
     if (!dryRun) await cronHeartbeat('digest');
     return json({ data: results, push, alerts, archived, retried, lead_generation: leadGeneration, backups, trash_purged: trashPurged, notification_emails: notificationEmails, activities_purged: activitiesPurged, cooling, monthly_updates: monthlyUpdates, renewals, automation_rules: rules, prospect_watch: prospectWatch, free_audit_follow_ups: freeAuditFollowUps, weekly_reports: weeklyReports, site_anniversaries: anniversaries, proposal_expiry: proposalExpiryAlerts });

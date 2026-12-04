@@ -1,5 +1,6 @@
 import { publicOrigin } from '@/lib/public-url';
 import { cronAuthorized } from '@/server/cron-auth';
+import { cronStep } from '@/server/cron-step';
 import { handleError, json, problemResponse } from '@/server/http';
 import { sendTaskReminders } from '@/server/services/push';
 import { runDueSchedules } from '@/server/services/lead-generation-schedules';
@@ -24,13 +25,13 @@ async function handler(req: Request) {
   if (!cronAuthorized(req)) return problemResponse(401, 'Não autorizado', 'CRON_SECRET em falta ou inválido.');
   try {
     const dryRun = new URL(req.url).searchParams.get('dry_run') === 'true';
+    // Um problema num deles nunca pode parar os outros nem o sinal de vida do cron.
     const [data, leadGeneration, replies, pomodoros, sites] = await Promise.all([
-      sendTaskReminders({ dryRun }),
-      runDueSchedules({ appUrl: publicOrigin(req), dryRun }),
-      checkAllInboxes({ dryRun }),
-      advancePomodoros({ dryRun }),
-      // Um problema nos sites nunca pode parar os lembretes.
-      runSiteMonitors({ dryRun }).catch((e: unknown) => ({ due: 0, checked: 0, skipped: e instanceof Error ? e.message : 'erro' })),
+      cronStep('lembretes das tarefas', () => sendTaskReminders({ dryRun })),
+      cronStep('pesquisas automáticas', () => runDueSchedules({ appUrl: publicOrigin(req), dryRun })),
+      cronStep('caixas de entrada', () => checkAllInboxes({ dryRun })),
+      cronStep('pomodoros', () => advancePomodoros({ dryRun })),
+      cronStep('vigilância dos sites', () => runSiteMonitors({ dryRun })),
     ]);
     // Estado da plataforma: as tarefas automáticas correram (se pararem, a plataforma avisa).
     if (!dryRun) await cronHeartbeat('reminders');
