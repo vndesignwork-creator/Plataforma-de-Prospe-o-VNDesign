@@ -48,3 +48,22 @@ test('anonimizar leva os acessos, os testemunhos e o que o cliente escreveu', as
   const renovacoes = (await (await page.request.get(`/api/v1/leads/${lead.id}/renewals`)).json()).data as { title: string; amount: number | string }[];
   for (const r of renovacoes) expect(r.title).not.toContain(run);
 });
+
+test('repor um lead da reciclagem traz de volta as renovações e os testemunhos', async ({ page }) => {
+  // A cópia da reciclagem só cobria parte das tabelas do lead: apagar e repor
+  // perdia as renovações (com os valores), os testemunhos e a vigilância do site.
+  const lead = await createLead(page.request, { company_name: `Reciclagem ${run}`, status: 'cliente' });
+  const renovacao = await page.request.post(`/api/v1/leads/${lead.id}/renewals`, {
+    data: { kind: 'hosting', title: `Alojamento ${run}`, amount: 120, period: 'yearly', next_due_on: '2027-03-01' },
+  });
+  expect(renovacao.status(), await renovacao.text()).toBe(201);
+
+  expect((await page.request.delete(`/api/v1/leads/${lead.id}`)).status()).toBe(200);
+  const trash = (await (await page.request.get('/api/v1/leads/trash')).json()).data as { id: string; number: number }[];
+  const item = trash.find((t) => t.number === lead.number)!;
+  expect(item, 'o lead tem de estar na reciclagem').toBeTruthy();
+  expect((await page.request.post('/api/v1/leads/trash/restore', { data: { ids: [item.id] } })).status()).toBe(200);
+
+  const renovacoes = (await (await page.request.get(`/api/v1/leads/${lead.id}/renewals`)).json()).data as { title: string; amount: number | string }[];
+  expect(renovacoes.map((r) => r.title)).toContain(`Alojamento ${run}`);
+});
