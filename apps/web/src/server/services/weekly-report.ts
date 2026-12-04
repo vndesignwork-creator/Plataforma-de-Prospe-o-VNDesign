@@ -16,6 +16,7 @@ import {
   type WeeklyReportData,
 } from '@vndesign/core';
 import { spentThisMonth } from '../ai/budget';
+import { selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError } from '../http';
 import { isMailConfigured, sendMail, sendWithAccount } from '../mailer';
@@ -43,8 +44,17 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
     statsPeriod(ctx, from, to),
     admin.from('leads').select('origin').eq('workspace_id', ws).eq('internal', false).is('client_of', null).is('anonymized_at', null).gte('created_at', fromTs).lt('created_at', toTs).limit(10_000),
     admin.from('site_monitors').select('id, url, lead:leads!inner(company_name)').eq('workspace_id', ws).eq('active', true).limit(500),
-    admin.from('site_monitor_checks').select('monitor_id, ok, down, response_ms').eq('workspace_id', ws).gte('checked_at', fromTs).lt('checked_at', toTs).limit(20_000),
-    admin.from('ai_usage').select('cost_usd').eq('workspace_id', ws).gte('at', fromTs).lt('at', toTs).not('cost_usd', 'is', null).limit(20_000),
+    // Uma verificação por site e por hora: a partir de 6 sites a semana passa das 1000
+    // linhas que o PostgREST devolve de cada vez (o `.limit()` não as aumenta), por isso
+    // vão página a página — senão as quedas e os tempos de resposta saíam de meia semana.
+    selectAllPages<{ monitor_id: string; ok: boolean; down: boolean; response_ms: number | null }>((from, to) =>
+      admin.from('site_monitor_checks').select('monitor_id, ok, down, response_ms').eq('workspace_id', ws).gte('checked_at', fromTs).lt('checked_at', toTs).order('id').range(from, to),
+    ),
+    // O mesmo para o gasto da IA: com muitos pedidos numa semana, o total ficava curto
+    // (o gasto do mês, ao lado, já ia página a página).
+    selectAllPages<{ cost_usd: number | string }>((from, to) =>
+      admin.from('ai_usage').select('cost_usd').eq('workspace_id', ws).gte('at', fromTs).lt('at', toTs).not('cost_usd', 'is', null).order('id').range(from, to),
+    ),
     spentThisMonth(ws),
     admin.from('platform_problems').select('title, count').eq('workspace_id', ws).is('resolved_at', null).order('last_at', { ascending: false }).limit(5),
   ]);
@@ -57,7 +67,7 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
 
   const names = new Map(((monitors.data ?? []) as unknown as { id: string; url: string; lead: { company_name: string } | null }[]).map((m) => [m.id, m.lead?.company_name ?? m.url]));
   const perSite = new Map<string, { down: number; ms: number[] }>();
-  for (const c of (checks.data ?? []) as { monitor_id: string; ok: boolean; down: boolean; response_ms: number | null }[]) {
+  for (const c of checks) {
     if (!names.has(c.monitor_id)) continue;
     const s = perSite.get(c.monitor_id) ?? { down: 0, ms: [] };
     if (c.down) s.down += 1;
@@ -85,7 +95,7 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
     received: settings.features.payments ? stats.received : null,
     sites: { down: down.sort((a, b) => b.checks - a.checks), slow: slow.sort((a, b) => b.ms - a.ms) },
     ai: {
-      spent_usd: round(((ai.data ?? []) as { cost_usd: number | string }[]).reduce((sum, r) => sum + Number(r.cost_usd), 0)),
+      spent_usd: round(ai.reduce((sum, r) => sum + Number(r.cost_usd), 0)),
       month_usd: round(monthAi),
       budget_usd: settings.ai_budget.monthly_usd,
     },
