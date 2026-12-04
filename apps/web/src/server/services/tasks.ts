@@ -51,6 +51,14 @@ export async function taskExtrasReady(): Promise<boolean> {
   hasExtras = { value: !error, at: Date.now() };
   return !error;
 }
+// Tarefas tuas (não aparecem na página do cliente): depois da migração 20261205003000.
+let hasInternalTask: { value: boolean; at: number } | null = null;
+export async function taskInternalReady(): Promise<boolean> {
+  if (hasInternalTask && (hasInternalTask.value || Date.now() - hasInternalTask.at < 60_000)) return hasInternalTask.value;
+  const { error } = await createSupabaseAdminClient().from('lead_tasks').select('internal').limit(0);
+  hasInternalTask = { value: !error, at: Date.now() };
+  return !error;
+}
 const taskSelect = async () =>
   `${TASK_FIELDS}${(await taskListsReady()) ? ', list_id' : ''}${(await taskExtrasReady()) ? ', repeat, done_by, next_task_id, created_by' : ''}`;
 const TEMPLATE_SELECT = 'id, name, service, items, sort_order';
@@ -158,10 +166,15 @@ async function firstPosition(ctx: ApiContext, leadId: string | null, listId: str
   return ((data?.[0]?.position as number | undefined) ?? 1) - 1;
 }
 
-export async function createTask(ctx: ApiContext, leadId: string | null, input: LeadTaskCreate & { list_id?: string | null }): Promise<LeadTask> {
+export async function createTask(
+  ctx: ApiContext,
+  leadId: string | null,
+  /** `internal`: lembrete teu (renovação, portefólio…) — fica fora da página do cliente. */
+  input: LeadTaskCreate & { list_id?: string | null; internal?: boolean },
+): Promise<LeadTask> {
   // Sem lead: uma tarefa solta (página Tarefas), sozinha ou numa lista.
   if (leadId) await getLead(ctx, leadId);
-  const { list_id: requestedList, repeat, ...fields } = input;
+  const { list_id: requestedList, repeat, internal, ...fields } = input;
   const listId = leadId ? null : (requestedList ?? null);
   if (repeat && !(await taskExtrasReady())) throw extrasNotReady();
   if (listId) await getTaskList(ctx, listId);
@@ -171,6 +184,7 @@ export async function createTask(ctx: ApiContext, leadId: string | null, input: 
       ...fields,
       ...(listId ? { list_id: listId } : {}),
       ...(repeat ? { repeat } : {}),
+      ...(internal && (await taskInternalReady()) ? { internal: true } : {}),
       // Um lembrete sem prazo põe a tarefa nesse dia (aparece em "Hoje").
       due_on: input.due_on ?? (input.remind_at ? todayIso(new Date(input.remind_at)) : null),
       workspace_id: ctx.workspaceId,

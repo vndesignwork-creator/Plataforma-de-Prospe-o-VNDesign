@@ -17,6 +17,7 @@ import {
 } from '@vndesign/core';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { saveAlert } from './push';
+import { taskInternalReady } from './tasks';
 
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -124,11 +125,14 @@ export async function runMonthlyUpdateReminders(
       continue;
     }
     if (todo.length) {
+      const internalReady = await taskInternalReady();
       const { error: insertError } = await admin.from('lead_tasks').insert(
         todo.map((p) => ({
           workspace_id: workspaceId,
           lead_id: p.id,
           title: MONTHLY_UPDATE_TASK,
+          // Lembrete teu: fica fora da página do cliente.
+          ...(internalReady ? { internal: true } : {}),
           due_on: today,
           assigned_to: p.assigned_to ?? null,
           created_by: null,

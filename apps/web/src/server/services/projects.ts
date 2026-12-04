@@ -136,13 +136,15 @@ export async function setProjectCompleted(ctx: ApiContext, leadId: string, input
   if (input.completed) {
     const today = todayIso();
     if (input.portfolio_task) {
-      await createTask(ctx, leadId, { title: 'Juntar o projeto ao portefólio', due_on: addDays(today, 7), remind_at: null });
+      // Lembretes teus: não entram na lista que o cliente vê na página do projeto.
+      await createTask(ctx, leadId, { title: 'Juntar o projeto ao portefólio', due_on: addDays(today, 7), remind_at: null, internal: true });
     }
     if (input.upsell_months) {
       await createTask(ctx, leadId, {
         title: `${UPSELL_TASK_PREFIX} (manutenção, redes sociais, novos materiais…)`,
         due_on: addMonths(today, input.upsell_months),
         remind_at: null,
+        internal: true,
       });
     }
   }

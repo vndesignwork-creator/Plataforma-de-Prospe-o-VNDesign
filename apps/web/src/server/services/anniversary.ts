@@ -6,6 +6,7 @@
 import { WorkspaceSettingsSchema, anniversaryDue, anniversaryTaskTitle, formatDate, leadPath, todayIso } from '@vndesign/core';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { saveAlert } from './push';
+import { taskInternalReady } from './tasks';
 
 export async function runSiteAnniversaries(options: { dryRun?: boolean; now?: Date } = {}): Promise<{ due: number; tasks: number }> {
   const admin = createSupabaseAdminClient();
@@ -70,6 +71,8 @@ export async function runSiteAnniversaries(options: { dryRun?: boolean; now?: Da
       workspace_id: lead.workspace_id,
       lead_id: lead.id,
       title,
+      // Lembrete teu: fica fora da página do cliente.
+      ...((await taskInternalReady()) ? { internal: true } : {}),
       due_on: due.on,
       assigned_to: userId,
       created_by: null,

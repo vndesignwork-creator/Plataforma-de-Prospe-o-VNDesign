@@ -23,6 +23,7 @@ import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { createActivity } from './activities';
 import { internalLeadIds } from './internal-projects';
+import { taskInternalReady } from './tasks';
 import { getLead } from './leads';
 import { createPayment } from './payments';
 import { saveAlert } from './push';
@@ -204,6 +205,8 @@ export async function runRenewalReminders(options: { dryRun?: boolean; now?: Dat
       workspace_id: r.workspace_id,
       lead_id: r.lead_id,
       title,
+      // Lembrete teu: o cliente não vê quanto lhe cobras pela renovação.
+      ...((await taskInternalReady()) ? { internal: true } : {}),
       due_on: r.next_due_on < today ? today : r.next_due_on,
       assigned_to: userId,
       created_by: null,

@@ -457,3 +457,24 @@ async function createLeadForCards(page: import('@playwright/test').Page, name: s
   expect(res.status()).toBe(201);
   return (await res.json()).data as { id: string; number: number };
 }
+
+test('página do cliente: mostra as tarefas escritas à mão e esconde os lembretes da plataforma', async ({ page, browser }) => {
+  const lead = (await (await page.request.post('/api/v1/leads?force=true', { data: { company_name: `Tarefas Cliente ${run}`, contact_name: 'Rita', status: 'cliente' } })).json()).data as {
+    id: string;
+  };
+  const mine = `Escolher as fotos ${run}`;
+  expect((await page.request.post(`/api/v1/leads/${lead.id}/tasks`, { data: { title: mine } })).status()).toBe(201);
+  // Concluir o projeto cria os lembretes "Juntar ao portefólio" e "Propor um novo serviço".
+  expect((await page.request.post(`/api/v1/leads/${lead.id}/project`, { data: { completed: true, portfolio_task: true, upsell_months: 3 } })).status()).toBe(200);
+  const titles = ((await (await page.request.get(`/api/v1/leads/${lead.id}/tasks`)).json()).data as { title: string }[]).map((t) => t.title);
+  expect(titles).toContain('Juntar o projeto ao portefólio');
+
+  const token = (await (await page.request.post(`/api/v1/leads/${lead.id}/project/share`, { data: { enabled: true } })).json()).data.share_token as string;
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const client = await context.newPage();
+  await client.goto(`/p/${token}`);
+  await expect(client.getByText(mine)).toBeVisible();
+  await expect(client.getByText('Juntar o projeto ao portefólio')).toHaveCount(0);
+  await expect(client.getByText(/Propor um novo serviço/)).toHaveCount(0);
+  await context.close();
+});

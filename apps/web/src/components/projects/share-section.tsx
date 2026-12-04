@@ -85,6 +85,7 @@ export function ShareSection({ lead }: { lead: Lead }) {
               <Link2Off className="h-3.5 w-3.5" aria-hidden /> Desligar
             </Button>
           </div>
+          <p className="text-xs text-muted">O cliente vê as tarefas que escreveste; os lembretes criados pela plataforma (renovações, portefólio, propor um novo serviço) ficam só para ti.</p>
         </div>
       ) : (
         <p className="mt-2 text-sm text-muted">

@@ -44,7 +44,7 @@ import { selectInBatches } from '../batch';
 import { ApiError, fromPostgrest } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { getLead } from './leads';
-import { createTask, setTaskDone } from './tasks';
+import { createTask, setTaskDone, taskInternalReady } from './tasks';
 import { alertUser } from './push';
 
 async function logActivity(ctx: ApiContext, leadId: string, type: string, body: string | null, payload: Record<string, unknown> = {}) {
@@ -970,8 +970,11 @@ export async function getSharedProject(token: string): Promise<SharedProject | n
   const features = WorkspaceSettingsSchema.parse(workspace.settings ?? {}).features;
   if (!features.projects || !features.client_page) return null;
 
+  // As tarefas que a plataforma cria para ti (renovar, portefólio, propor um novo
+  // serviço…) são lembretes teus: na página do cliente só entram as que escreveste.
+  const tasksQuery = admin.from('lead_tasks').select('title, done_at, position').eq('workspace_id', ws).eq('lead_id', leadId).order('position', { ascending: true });
   const [tasks, deliverables, payments, revisions, signatures, contracts] = await Promise.all([
-    admin.from('lead_tasks').select('title, done_at, position').eq('workspace_id', ws).eq('lead_id', leadId).order('position', { ascending: true }),
+    (await taskInternalReady()) ? tasksQuery.eq('internal', false) : tasksQuery,
     features.deliverables
       ? admin
           .from('project_deliverables')
