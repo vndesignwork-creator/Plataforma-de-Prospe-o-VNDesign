@@ -127,3 +127,18 @@ test('o que se recebe num projeto meu não entra no gráfico da rentabilidade', 
 
   expect(await recebido()).toBe(antes);
 });
+
+test('o que se recebe num projeto meu não conta para a meta de faturação', async ({ page }) => {
+  // O "recebido" das metas e das estatísticas vem do SQL (stats_period) e somava
+  // todos os pagamentos do workspace, mesmo os dos projetos próprios.
+  const recebido = async () => ((await (await page.request.get('/api/v1/goals')).json()).data as { team: { revenue: number } }).team.revenue;
+
+  const antes = await recebido();
+  const project = await createInternal(page.request, `Meta Interna ${run}`);
+  const pago = await page.request.post(`/api/v1/leads/${project.id}/payments`, {
+    data: { description: `Meta interna ${run}`, amount: 900, paid_on: new Date().toISOString().slice(0, 10) },
+  });
+  expect(pago.status(), await pago.text()).toBe(201);
+
+  expect(await recebido()).toBe(antes);
+});
