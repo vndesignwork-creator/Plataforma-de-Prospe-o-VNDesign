@@ -173,7 +173,7 @@ export function InternalProjectDetail({ id }: { id: string }) {
           <Card>
             <CardHeader title="Custos e vigilância" description="O que este projeto te custa por mês e se o site está de pé." />
             <div className="flex min-w-0 flex-col [&>*:first-child]:border-t-0">
-              <RenewalsSection lead={lead} />
+              <RenewalsSection lead={lead} internal />
               <SiteMonitorSection lead={lead} title="O site" />
             </div>
           </Card>

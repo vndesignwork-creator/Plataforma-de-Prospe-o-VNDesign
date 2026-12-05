@@ -83,7 +83,10 @@ export async function renewRenewal(ctx: ApiContext, id: string, options: { recor
   );
   const next = nextRenewalDate(current.next_due_on, current.period);
   const settings = await getSettings(ctx);
-  if (options.record_payment && settings.features.payments && current.amount > 0) {
+  // Num projeto próprio a renovação é um custo meu: não se registam pagamentos a
+  // receber (iam para o "recebido este mês" da faturação).
+  const own = options.record_payment ? (await internalLeadIds(ctx)).has(current.lead_id) : false;
+  if (options.record_payment && !own && settings.features.payments && current.amount > 0) {
     await createPayment(ctx, current.lead_id, {
       description: `${current.title} (${RENEWAL_PERIOD_LABELS[current.period].toLowerCase()}, até ${formatDate(next)})`.slice(0, 200),
       amount: current.amount,

@@ -16,6 +16,7 @@ import { PAGE_SIZE, selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { getLead } from './leads';
+import { internalLeadIds } from './internal-projects';
 
 const SELECT = 'id, lead_id, description, amount, due_on, paid_on, method, created_at';
 const NOT_FOUND = 'Pagamento não encontrado';
@@ -112,12 +113,12 @@ export async function billingSummary(ctx: ApiContext): Promise<BillingSummary> {
   const paymentsPage = (from: number, to: number) =>
     ctx.supabase
       .from('lead_payments')
-      .select('amount, due_on, paid_on, lead:leads!inner(archived_at, anonymized_at)')
+      .select('lead_id, amount, due_on, paid_on, lead:leads!inner(archived_at, anonymized_at)')
       .eq('workspace_id', ctx.workspaceId)
       .or(`paid_on.is.null,paid_on.gte.${monthStart}`)
       .order('id')
       .range(from, to);
-  const [payments, projects] = await Promise.all([
+  const [payments, projects, internal] = await Promise.all([
     paymentsPage(0, PAGE_SIZE - 1).then(async (first) => {
       if (first.error || (first.data?.length ?? 0) < PAGE_SIZE) return first;
       const rest = await selectAllPages<unknown>((from, to) => paymentsPage(from + PAGE_SIZE, to + PAGE_SIZE));
@@ -132,6 +133,9 @@ export async function billingSummary(ctx: ApiContext): Promise<BillingSummary> {
       .is('archived_at', null)
       .is('anonymized_at', null)
       .is('project_completed_at', null),
+    // Os projetos próprios ficam fora do dinheiro, como nas estatísticas e na
+    // contabilidade: renovar o meu domínio é um custo meu, não receita.
+    internalLeadIds(ctx),
   ]);
   // Antes da migração 20261029000100 não há pagamentos.
   if (payments.error?.code === '42P01' || payments.error?.code === 'PGRST205' || projects.error?.code === '42703') {
@@ -144,7 +148,8 @@ export async function billingSummary(ctx: ApiContext): Promise<BillingSummary> {
   let outstanding = 0;
   let overdue = 0;
   let overdueCount = 0;
-  for (const p of (payments.data ?? []) as unknown as { amount: number | string; due_on: string | null; paid_on: string | null; lead: { anonymized_at: string | null } }[]) {
+  for (const p of (payments.data ?? []) as unknown as { lead_id: string; amount: number | string; due_on: string | null; paid_on: string | null; lead: { anonymized_at: string | null } }[]) {
+    if (internal.has(p.lead_id)) continue;
     const amount = Number(p.amount);
     if (p.paid_on) received += amount;
     else if (!p.lead.anonymized_at) {

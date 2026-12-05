@@ -155,7 +155,7 @@ function RenewalForm({ lead, renewal, onDone }: { lead: Lead; renewal?: Renewal;
   );
 }
 
-function RenewalRow({ lead, r }: { lead: Lead; r: Renewal }) {
+function RenewalRow({ lead, r, internal }: { lead: Lead; r: Renewal; internal?: boolean }) {
   const { data: settings } = useSettings();
   const renew = useRenewRenewal(lead.id);
   const save = useSaveRenewal(lead.id);
@@ -163,7 +163,9 @@ function RenewalRow({ lead, r }: { lead: Lead; r: Renewal }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [recordPayment, setRecordPayment] = useState(true);
-  const payments = settings?.features.payments !== false;
+  // Num projeto meu a renovação é dinheiro que eu pago, não que recebo: registar
+  // o pagamento punha-o no "recebido este mês" da faturação.
+  const payments = settings?.features.payments !== false && !internal;
   const Icon = KIND_ICON[r.kind];
   const email = renewalEmail(r, lead.contact_name);
 
@@ -227,7 +229,7 @@ function RenewalRow({ lead, r }: { lead: Lead; r: Renewal }) {
       </div>
       {confirming ? (
         <div className="ml-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface-2 px-3 py-2 text-xs">
-          <span>Passa para a data seguinte.</span>
+          <span>Passa para a data seguinte.{internal ? ' Este custo é teu: não entra na faturação.' : ''}</span>
           {payments && r.amount > 0 ? (
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={recordPayment} onChange={(e) => setRecordPayment(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
@@ -243,7 +245,7 @@ function RenewalRow({ lead, r }: { lead: Lead; r: Renewal }) {
   );
 }
 
-export function RenewalsSection({ lead }: { lead: Lead }) {
+export function RenewalsSection({ lead, internal }: { lead: Lead; /** Projeto próprio: as renovações são custos meus, não pagamentos a receber. */ internal?: boolean }) {
   const { data: renewals, isLoading } = useRenewals(lead.id);
   const [adding, setAdding] = useState(false);
   const active = (renewals ?? []).filter((r) => r.active);
@@ -270,7 +272,7 @@ export function RenewalsSection({ lead }: { lead: Lead }) {
       ) : renewals?.length ? (
         <ul className="mt-2 flex flex-col gap-3">
           {renewals.map((r) => (
-            <RenewalRow key={r.id} lead={lead} r={r} />
+            <RenewalRow key={r.id} lead={lead} r={r} internal={internal} />
           ))}
         </ul>
       ) : !adding ? (
