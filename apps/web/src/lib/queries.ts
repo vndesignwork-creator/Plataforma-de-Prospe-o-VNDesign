@@ -1105,13 +1105,21 @@ export function useMailAccount() {
 // Pagamentos, projetos e reuniões
 // -----------------------------------------------------------------------------
 
+/**
+ * Tudo o que mostra dinheiro: um pagamento ou uma despesa mexe no cartão de
+ * faturação, na meta de receita do mês, no separador Clientes, na
+ * rentabilidade, no relatório da contabilidade e nos números do período.
+ * Sem isto, marcar um pagamento como pago só se via depois de recarregar a
+ * página — e a meta do mês ficava a dizer o valor antigo.
+ */
+const MONEY_KEYS = [['projects'], ['billing'], ['goals'], ['clients'], ['profitability'], ['accounting'], ['dashboard-period']];
+
 function useInvalidateMoney() {
   const qc = useQueryClient();
   return (leadId: string) => {
     void qc.invalidateQueries({ queryKey: ['payments', leadId] });
-    void qc.invalidateQueries({ queryKey: ['projects'] });
-    void qc.invalidateQueries({ queryKey: ['billing'] });
     void qc.invalidateQueries({ queryKey: ['activities', leadId] });
+    for (const key of MONEY_KEYS) void qc.invalidateQueries({ queryKey: key });
   };
 }
 
@@ -1344,6 +1352,7 @@ export function useTimer() {
       void qc.invalidateQueries({ queryKey: ['time'] });
       void qc.invalidateQueries({ queryKey: ['pomodoro'] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: ['profitability'] });
     },
   });
 }
@@ -1358,6 +1367,8 @@ export function useAddTime(leadId: string) {
       // O tempo de cada tarefa aparece na lista de tarefas.
       void qc.invalidateQueries({ queryKey: ['tasks', leadId] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      // A rentabilidade conta as horas (euros por hora).
+      void qc.invalidateQueries({ queryKey: ['profitability'] });
     },
   });
 }
@@ -1372,6 +1383,8 @@ export function useUpdateTime(leadId: string) {
       // O tempo de cada tarefa aparece na lista de tarefas.
       void qc.invalidateQueries({ queryKey: ['tasks', leadId] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      // A rentabilidade conta as horas (euros por hora).
+      void qc.invalidateQueries({ queryKey: ['profitability'] });
     },
   });
 }
@@ -1386,6 +1399,7 @@ export function useDeleteTime(leadId: string) {
       void qc.invalidateQueries({ queryKey: ['tasks', leadId] });
       void qc.invalidateQueries({ queryKey: ['time', 'running'] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: ['profitability'] });
     },
   });
 }
@@ -1399,6 +1413,7 @@ export function useClearTime(leadId: string) {
       void qc.invalidateQueries({ queryKey: ['time'] });
       void qc.invalidateQueries({ queryKey: ['pomodoro'] });
       void qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: ['profitability'] });
     },
   });
 }
@@ -1585,6 +1600,8 @@ export function useRenewRenewal(leadId: string) {
       void qc.invalidateQueries({ queryKey: ['renewals'] });
       void qc.invalidateQueries({ queryKey: ['payments', leadId] });
       void qc.invalidateQueries({ queryKey: qk.activities(leadId) });
+      // "Renovado" com o pagamento registado entra na receita do mês.
+      for (const key of MONEY_KEYS) void qc.invalidateQueries({ queryKey: key });
     },
   });
 }
@@ -1644,7 +1661,7 @@ export function useExpenseAction(leadId: string) {
     mutationFn: (input: { body?: { description: string; amount: number; spent_on?: string }; id?: string }) =>
       input.id ? api(`/expenses/${input.id}`, { method: 'DELETE' }) : api(`/leads/${leadId}/expenses`, { method: 'POST', body: input.body }),
     onSuccess: () => {
-      for (const key of [['expenses', leadId], ['time', leadId], ['projects'], ['profitability']]) void qc.invalidateQueries({ queryKey: key });
+      for (const key of [['expenses', leadId], ['time', leadId], ...MONEY_KEYS]) void qc.invalidateQueries({ queryKey: key });
     },
   });
 }
