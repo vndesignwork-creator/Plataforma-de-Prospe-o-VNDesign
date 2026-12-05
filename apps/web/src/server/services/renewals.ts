@@ -21,6 +21,7 @@ import {
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
+import { selectInBatches } from '../batch';
 import { createActivity } from './activities';
 import { internalLeadIds } from './internal-projects';
 import { taskInternalReady } from './tasks';
@@ -113,8 +114,12 @@ export async function recurringSummary(ctx: ApiContext): Promise<RecurringSummar
   const rows = ((data ?? []) as Row[]).map(toRenewal);
   if (!rows.length) return empty;
   const ids = [...new Set(rows.map((r) => r.lead_id))];
-  const { data: leads } = await ctx.supabase.from('leads').select('id, number, company_name, anonymized_at').eq('workspace_id', ctx.workspaceId).in('id', ids);
-  const byId = new Map(((leads ?? []) as { id: string; number: number; company_name: string; anonymized_at: string | null }[]).map((l) => [l.id, l]));
+  // Em lotes: com muitas renovações, a lista de ids num só `.in(...)` dá um URL que
+  // o PostgREST recusa (414) e a página da receita recorrente deixava de abrir.
+  const leads = await selectInBatches<{ id: string; number: number; company_name: string; anonymized_at: string | null }>(ids, (batch) =>
+    ctx.supabase.from('leads').select('id, number, company_name, anonymized_at').eq('workspace_id', ctx.workspaceId).in('id', batch),
+  );
+  const byId = new Map(leads.map((l) => [l.id, l]));
   // As renovações dos projetos próprios (domínio e alojamento meus) são custos, não receita.
   const mine = await internalLeadIds(ctx);
   const live = rows.filter((r) => byId.has(r.lead_id) && !byId.get(r.lead_id)!.anonymized_at && !mine.has(r.lead_id));

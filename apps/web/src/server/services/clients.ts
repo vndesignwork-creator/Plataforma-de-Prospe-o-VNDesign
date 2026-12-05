@@ -8,13 +8,20 @@
 import { renewalMonthly, summarizePayments, todayIso, type Client, type Lead, type LeadTask, type RenewalPeriod } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { fromPostgrest } from '../http';
-import { selectInBatches } from '../batch';
+import { IN_BATCH, selectInBatches } from '../batch';
 import { LEAD_SELECT } from './leads';
 import { projectValues } from './project-tools';
 import { listTasksForLeads } from './tasks';
 
 /** Tabelas que podem ainda não existir numa base de dados sem as últimas migrações. */
 const missingTable = (e: { code?: string } | null) => e?.code === '42P01' || e?.code === 'PGRST205';
+
+/** Os ids em lotes: uma lista comprida num `.in(...)` dá um URL que o PostgREST recusa (414). */
+const batches = (ids: readonly string[]): string[][] => {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += IN_BATCH) out.push(ids.slice(i, i + IN_BATCH));
+  return out;
+};
 
 export async function listClients(ctx: ApiContext): Promise<Client[]> {
   const { data, error } = await ctx.supabase
@@ -46,25 +53,33 @@ export async function listClients(ctx: ApiContext): Promise<Client[]> {
       ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch),
     ),
     projectValues(ctx, leads.filter((l) => clientOf.has(l.id))),
-    ctx.supabase
-      .from('client_renewals')
-      .select('lead_id, amount, period, next_due_on')
-      .eq('workspace_id', ws)
-      .eq('active', true)
-      .in('lead_id', mainIds)
-      .then(({ data: rows, error: err }) => {
-        if (err && !missingTable(err)) throw fromPostgrest(err);
-        return (rows ?? []) as { lead_id: string; amount: number | string; period: RenewalPeriod; next_due_on: string }[];
-      }),
-    ctx.supabase
-      .from('lead_brand_kits')
-      .select('lead_id, colors, fonts, files')
-      .eq('workspace_id', ws)
-      .in('lead_id', mainIds)
-      .then(({ data: rows, error: err }) => {
-        if (err && !missingTable(err)) throw fromPostgrest(err);
-        return (rows ?? []) as { lead_id: string; colors: unknown[] | null; fonts: unknown[] | null; files: unknown[] | null }[];
-      }),
+    Promise.all(
+      batches(mainIds).map((batch) =>
+        ctx.supabase
+          .from('client_renewals')
+          .select('lead_id, amount, period, next_due_on')
+          .eq('workspace_id', ws)
+          .eq('active', true)
+          .in('lead_id', batch)
+          .then(({ data: rows, error: err }) => {
+            if (err && !missingTable(err)) throw fromPostgrest(err);
+            return (rows ?? []) as { lead_id: string; amount: number | string; period: RenewalPeriod; next_due_on: string }[];
+          }),
+      ),
+    ).then((parts) => parts.flat()),
+    Promise.all(
+      batches(mainIds).map((batch) =>
+        ctx.supabase
+          .from('lead_brand_kits')
+          .select('lead_id, colors, fonts, files')
+          .eq('workspace_id', ws)
+          .in('lead_id', batch)
+          .then(({ data: rows, error: err }) => {
+            if (err && !missingTable(err)) throw fromPostgrest(err);
+            return (rows ?? []) as { lead_id: string; colors: unknown[] | null; fonts: unknown[] | null; files: unknown[] | null }[];
+          }),
+      ),
+    ).then((parts) => parts.flat()),
   ]);
 
   const today = todayIso();

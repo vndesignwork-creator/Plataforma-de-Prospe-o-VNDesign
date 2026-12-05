@@ -38,6 +38,7 @@ import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { renderDiagnosisPdf } from '../proposals/diagnosis-pdf';
 import { createSupabaseAdminClient } from '../supabase-admin';
+import { selectInBatches } from '../batch';
 import { systemContext } from '../system-context';
 import { createActivity } from './activities';
 import { runLeadAudit } from './audits';
@@ -408,14 +409,16 @@ export async function freeAuditStats(ctx: ApiContext): Promise<FreeAuditStats> {
   if (error) throw fromPostgrest(error);
   const all = (data ?? []) as { lead_id: string; created_at: string; payload: { source_key?: string } | null }[];
   const ids = [...new Set(all.map((r) => r.lead_id))].slice(0, 1000);
-  const [{ data: leads }, { data: replies }] = ids.length
-    ? await Promise.all([
-        ctx.supabase.from('leads').select('id, status').in('id', ids),
-        ctx.supabase.from('lead_activities').select('lead_id, created_at').eq('workspace_id', ctx.workspaceId).eq('type', 'email_received').in('lead_id', ids),
-      ])
-    : [{ data: [] }, { data: [] }];
+  // Em lotes: ao fim de algumas centenas de pedidos, a lista de ids num só `.in(...)`
+  // dava um URL que o PostgREST recusa (414) e o cartão deixava de abrir.
+  const [leads, replies] = await Promise.all([
+    selectInBatches<{ id: string; status: string }>(ids, (batch) => ctx.supabase.from('leads').select('id, status').in('id', batch)),
+    selectInBatches<{ lead_id: string; created_at: string }>(ids, (batch) =>
+      ctx.supabase.from('lead_activities').select('lead_id, created_at').eq('workspace_id', ctx.workspaceId).eq('type', 'email_received').in('lead_id', batch),
+    ),
+  ]);
   // Só os pedidos cujo lead ainda existe (os apagados vão para a reciclagem e saem da conta).
-  const alive = new Set((leads ?? []).map((l) => l.id as string));
+  const alive = new Set(leads.map((l) => l.id));
   const rows = all.filter((r) => alive.has(r.lead_id));
   const monthStart = `${todayIso().slice(0, 7)}-01`;
   const first = new Map<string, string>();
@@ -426,7 +429,7 @@ export async function freeAuditStats(ctx: ApiContext): Promise<FreeAuditStats> {
     sources.set(key, (sources.get(key) ?? 0) + 1);
   }
   const clients = (leads ?? []).filter((l) => l.status === 'cliente').length;
-  const answered = new Set((replies ?? []).filter((r) => r.created_at >= (first.get(r.lead_id as string) ?? '')).map((r) => r.lead_id as string));
+  const answered = new Set(replies.filter((r) => r.created_at >= (first.get(r.lead_id) ?? '')).map((r) => r.lead_id));
   // Também conta quem avançou (proposta, cliente) mesmo sem email.
   for (const l of leads ?? []) if (['proposta_enviada', 'cliente'].includes(l.status as string)) answered.add(l.id as string);
   const replied = answered.size;

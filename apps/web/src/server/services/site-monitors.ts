@@ -43,6 +43,7 @@ import { BROWSER_USER_AGENT, safeGet } from '../audit/safe-request';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
+import { IN_BATCH } from '../batch';
 import { getLead } from './leads';
 import { saveAlert } from './push';
 import { taskInternalReady } from './tasks';
@@ -58,15 +59,21 @@ type Row = SiteMonitor & { workspace_id?: string; alerted?: Record<string, strin
 /** Data da renovação do domínio (Renovações e avenças), por lead. */
 async function domainRenewals(client: SupabaseClient, workspaceId: string, leadIds: string[]): Promise<Map<string, string>> {
   if (!leadIds.length) return new Map();
-  const { data } = await client
-    .from('client_renewals')
-    .select('lead_id, next_due_on')
-    .eq('workspace_id', workspaceId)
-    .eq('kind', 'domain')
-    .eq('active', true)
-    .in('lead_id', leadIds);
+  // Em lotes de IN_BATCH: a lista de todos os sites vigiados num só `.in(...)` dá
+  // um URL que o PostgREST recusa (414).
+  const data: { lead_id: string; next_due_on: string }[] = [];
+  for (let i = 0; i < leadIds.length; i += IN_BATCH) {
+    const { data: rows } = await client
+      .from('client_renewals')
+      .select('lead_id, next_due_on')
+      .eq('workspace_id', workspaceId)
+      .eq('kind', 'domain')
+      .eq('active', true)
+      .in('lead_id', leadIds.slice(i, i + IN_BATCH));
+    data.push(...((rows ?? []) as { lead_id: string; next_due_on: string }[]));
+  }
   const map = new Map<string, string>();
-  for (const r of (data ?? []) as { lead_id: string; next_due_on: string }[]) {
+  for (const r of data) {
     if (!map.has(r.lead_id) || r.next_due_on < map.get(r.lead_id)!) map.set(r.lead_id, r.next_due_on);
   }
   return map;
