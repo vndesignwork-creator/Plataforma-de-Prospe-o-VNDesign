@@ -14,6 +14,7 @@ import { leadsToXlsx, type BackupTask } from './export';
 import { listAllLeads } from './leads';
 import { loadSmtpAccount } from './mail-account';
 import { loadServiceCatalog } from './service-catalog';
+import { taskInternalReady } from './tasks';
 import { getSettings } from './workspace';
 import { problemDetail, reportProblem, resolveProblem } from './platform';
 
@@ -158,14 +159,22 @@ export async function runWeeklyBackups(options: { dryRun?: boolean; now?: Date }
 async function backupTasks(ctx: ApiContext, leads: readonly { id: string; number: number; company_name: string }[]): Promise<BackupTask[]> {
   const byId = new Map(leads.map((l) => [l.id, l]));
   const out: BackupTask[] = [];
+  // Só as tarefas que escreveste: os lembretes da plataforma (renovações, sites em
+  // baixo, portefólio) são criados outra vez por ela e, repostos de uma cópia,
+  // entravam na página do cliente como se fossem tuas.
+  const onlyMine = await taskInternalReady();
   for (let from = 0; from < 50_000; from += 1000) {
-    const { data, error } = await ctx.supabase
+    const page = ctx.supabase
       .from('lead_tasks')
       .select('lead_id, title, due_on, done_at')
       .eq('workspace_id', ctx.workspaceId)
       .not('lead_id', 'is', null)
+      // Pela data e depois pelo id: muitas tarefas criadas de uma vez ficam com a
+      // mesma data e, sem o id a desempatar, podiam repetir-se ou faltar entre páginas.
       .order('created_at')
+      .order('id')
       .range(from, from + 999);
+    const { data, error } = await (onlyMine ? page.eq('internal', false) : page);
     if (error) break;
     for (const t of (data ?? []) as { lead_id: string; title: string; due_on: string | null; done_at: string | null }[]) {
       const lead = byId.get(t.lead_id);
