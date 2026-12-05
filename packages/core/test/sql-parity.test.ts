@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { workingDay } from '../src/format';
-import { isDirectoryUrl } from '../src/links';
+import { isDirectoryUrl, isSocialUrl } from '../src/links';
 import { emailBusinessDomain, normalizeCompanyName, normalizeEmail, websiteKey } from '../src/normalize';
 
 const url = process.env.SUPABASE_URL;
@@ -56,6 +56,10 @@ const LINKS = [
   'https://user@www.restaurantguru.com:443/x',
   'oquintal.mdig.pt',
   'https://olagar.pt',
+  // Com @ no caminho (o nome de utilizador do TikTok e do YouTube) e sem protocolo.
+  'https://youtube.com/@canal',
+  'https://www.tiktok.com/@padaria',
+  '//facebook.com/x',
 ];
 const EMAILS = [' geral@aad.pt', 'Geral@SFRAA.pt ', 'a@x.pt; b@y.pt', 'oliveira@gmail.com', '--'];
 
@@ -68,6 +72,9 @@ describe.skipIf(!url || !key)('paridade TypeScript ↔ SQL', () => {
   });
   it.each(LINKS)('vnd_is_directory_url(%j)', async (link) => {
     expect(await rpc('vnd_is_directory_url', { p: link })).toBe(isDirectoryUrl(link));
+  });
+  it.each(LINKS)('vnd_is_social_url(%j)', async (link) => {
+    expect(await rpc('vnd_is_social_url', { p: link })).toBe(isSocialUrl(link));
   });
   it.each(['2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26'])('vnd_working_day(%j)', async (day) => {
     expect(await rpc('vnd_working_day', { p_settings: {}, p_date: day })).toBe(workingDay(day));
