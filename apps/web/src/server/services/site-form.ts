@@ -129,7 +129,8 @@ export async function submitSiteForm(token: string, fields: Record<string, strin
     body: `📥 Pedido pelo formulário do site${f.name ? ` — ${f.name}` : ''}${f.email ? ` <${f.email}>` : ''}${f.phone ? ` · ${f.phone}` : ''}${message ? `\n\n${message}` : ''}`,
     payload: { via: 'site_form', created },
   }).catch((e) => console.error('[formulário do site] atividade', e instanceof Error ? e.message : e));
-  await createTask(ctx, leadId, { title: 'Responder ao pedido do site', due_on: todayIso(), remind_at: null }).catch((e) =>
+  // Lembrete teu (não aparece na página do cliente): a tarefa foi a plataforma que a criou.
+  await createTask(ctx, leadId, { title: 'Responder ao pedido do site', due_on: todayIso(), remind_at: null, internal: true }).catch((e) =>
     console.error('[formulário do site] tarefa', e instanceof Error ? e.message : e),
   );
 

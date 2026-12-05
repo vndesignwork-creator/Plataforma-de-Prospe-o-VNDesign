@@ -45,6 +45,7 @@ import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { getLead } from './leads';
 import { saveAlert } from './push';
+import { taskInternalReady } from './tasks';
 
 const SELECT =
   'id, lead_id, url, active, checked_at, next_check_at, is_up, status_code, response_ms, error, fail_count, down_since, ssl_expires_at, ssl_error, domain_expires_on, domain_source, domain_checked_at, down_muted_until, created_at, updated_at';
@@ -381,7 +382,8 @@ async function alertOpportunity(client: SupabaseClient, workspaceId: string, m: 
   const title = `Contactar ${name}: ${opportunity.label.charAt(0).toLowerCase()}${opportunity.label.slice(1)} (oportunidade)`.slice(0, 300);
   const { data: open } = await client.from('lead_tasks').select('id').eq('workspace_id', workspaceId).eq('lead_id', m.lead_id).eq('title', title).is('done_at', null).limit(1);
   if (!open?.length) {
-    await client.from('lead_tasks').insert({ workspace_id: workspaceId, lead_id: m.lead_id, title, due_on: today, assigned_to: userId, created_by: null, position: -1 });
+    // Lembrete teu: o cliente não vê na página do projeto que o site dele é uma oportunidade de venda.
+    await client.from('lead_tasks').insert({ workspace_id: workspaceId, lead_id: m.lead_id, title, due_on: today, assigned_to: userId, created_by: null, position: -1, ...((await taskInternalReady()) ? { internal: true } : {}) });
   }
 }
 
@@ -491,7 +493,8 @@ async function alertProblems(client: SupabaseClient, workspaceId: string, m: Row
     // Já há uma igual por fazer (ex.: o site foi abaixo outra vez): não cria outra.
     const { data: open } = await client.from('lead_tasks').select('id').eq('workspace_id', workspaceId).eq('lead_id', m.lead_id).eq('title', title.slice(0, 300)).is('done_at', null).limit(1);
     if (open?.length) return;
-    const { error } = await client.from('lead_tasks').insert({ workspace_id: workspaceId, lead_id: m.lead_id, title: title.slice(0, 300), due_on: due, assigned_to: userId, created_by: null, position: -1 });
+    // Lembretes teus (site em baixo, certificado, domínio, propor otimização): não vão para a página do cliente.
+    const { error } = await client.from('lead_tasks').insert({ workspace_id: workspaceId, lead_id: m.lead_id, title: title.slice(0, 300), due_on: due, assigned_to: userId, created_by: null, position: -1, ...((await taskInternalReady()) ? { internal: true } : {}) });
     if (error) console.warn('[sites] tarefa', error.message);
   };
   const alert = async (key: string, title: string, body: string) => {

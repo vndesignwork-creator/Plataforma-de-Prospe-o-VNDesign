@@ -205,7 +205,8 @@ export async function submitCardContact(token: string, input: CardContact, ip: s
     body: `📇 Contacto deixado no cartão — ${input.name}${input.email ? ` <${input.email}>` : ''}${input.phone ? ` · ${input.phone}` : ''}${input.message ? `\n\n${input.message}` : ''}`,
     payload: { via: 'business_card', created },
   }).catch((e) => console.error('[cartão] atividade', e instanceof Error ? e.message : e));
-  await createTask(ctx, leadId, { title: next, due_on: todayIso(), remind_at: null, assigned_to: loaded.row.user_id }).catch((e) =>
+  // Lembrete teu (não aparece na página do cliente): a tarefa foi a plataforma que a criou.
+  await createTask(ctx, leadId, { title: next, due_on: todayIso(), remind_at: null, assigned_to: loaded.row.user_id, internal: true }).catch((e) =>
     console.error('[cartão] tarefa', e instanceof Error ? e.message : e),
   );
   const { data: lead } = await createSupabaseAdminClient().from('leads').select('id, number, company_name').eq('id', leadId).maybeSingle();
