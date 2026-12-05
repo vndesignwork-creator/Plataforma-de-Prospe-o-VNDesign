@@ -53,9 +53,15 @@ function cellToText(value: ExcelJS.CellValue): string {
   return String(value);
 }
 
+/** Mais colunas do que isto numa folha não é uma folha de leads (evita folhas com formatação até ao fim). */
+const MAX_SHEET_COLUMNS = 200;
+
 export function worksheetRows(ws: ExcelJS.Worksheet): string[][] {
   const rows: string[][] = [];
-  const width = ws.actualColumnCount || ws.columnCount;
+  // actualColumnCount conta as colunas com valores, não a última coluna: numa folha com
+  // uma coluna vazia pelo meio dava um número menor que o total e as últimas colunas
+  // (Serviços, Email de prospeção…) desapareciam da importação sem aviso.
+  const width = Math.min(Math.max(ws.actualColumnCount || 0, ws.columnCount || 0), MAX_SHEET_COLUMNS);
   ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
     const cells: string[] = [];
     for (let c = 1; c <= width; c++) cells.push(cellToText(row.getCell(c).value).trim());

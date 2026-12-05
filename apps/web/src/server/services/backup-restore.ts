@@ -5,6 +5,7 @@
  */
 import { LeadCreateSchema, type BackupRestorePreview, type BackupRestoreResult } from '@vndesign/core';
 import ExcelJS from 'exceljs';
+import { selectAllInBatches, selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { BACKUP_TASKS_SHEET } from './export';
@@ -67,10 +68,14 @@ async function plan(ctx: ApiContext, file: File): Promise<Plan> {
     // A reposição acerta pelo número do lead: não precisa de procurar duplicados (pesado com muitos leads).
     previewImport(ctx, { rows: analysis.rows, mapping: analysis.suggested_mapping }, { checkEmails: false, checkDuplicates: false }),
     numbersNow(ctx),
-    ctx.supabase.from('lead_trash').select('number, company_name').eq('workspace_id', ctx.workspaceId),
+    // Página a página: com mais de mil leads na reciclagem, o PostgREST cortava a
+    // lista e a reposição voltava a criar leads que foram apagados de propósito.
+    selectAllPages<{ number: number; company_name: string }>((from, to) =>
+      ctx.supabase.from('lead_trash').select('number, company_name').eq('workspace_id', ctx.workspaceId).order('number').order('id').range(from, to),
+    ),
     fileTasks(file),
   ]);
-  const inTrash = new Map(((trash.data ?? []) as { number: number; company_name: string }[]).map((t) => [t.number, t.company_name]));
+  const inTrash = new Map(trash.map((t) => [t.number, t.company_name]));
   const ok = preview.rows.filter((r) => r.status === 'ok' && r.lead);
   const missing = ok.filter((r) => r.number !== null && !existing.has(r.number) && !inTrash.has(r.number) && !r.blocked);
   const missingNumbers = new Set(missing.map((r) => r.number!));
@@ -79,11 +84,12 @@ async function plan(ctx: ApiContext, file: File): Promise<Plan> {
   let missingTasks: FileTask[] = [];
   if (tasks?.length) {
     const ids = [...new Set(tasks.map((t) => existing.get(t.number)).filter((id): id is string => !!id))];
-    const have = new Set<string>();
-    for (let i = 0; i < ids.length; i += 200) {
-      const { data } = await ctx.supabase.from('lead_tasks').select('lead_id, title').eq('workspace_id', ctx.workspaceId).in('lead_id', ids.slice(i, i + 200));
-      for (const t of (data ?? []) as { lead_id: string; title: string }[]) have.add(`${t.lead_id}|${norm(t.title)}`);
-    }
+    // Em lotes de leads e página a página: 200 leads dão facilmente mais de mil
+    // tarefas e as que ficassem de fora eram repostas outra vez (tarefas repetidas).
+    const current = await selectAllInBatches<{ lead_id: string; title: string }>(ids, (batch, from, to) =>
+      ctx.supabase.from('lead_tasks').select('lead_id, title').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('id').range(from, to),
+    );
+    const have = new Set(current.map((t) => `${t.lead_id}|${norm(t.title)}`));
     missingTasks = tasks.filter((t) => {
       if (missingNumbers.has(t.number)) return true;
       const id = existing.get(t.number);
