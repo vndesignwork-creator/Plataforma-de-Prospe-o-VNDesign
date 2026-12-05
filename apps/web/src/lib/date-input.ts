@@ -77,7 +77,15 @@ export const MONTHS_PT = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
+export const MONTHS_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 export const WEEKDAYS_PT = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+
+/** Troca o mês e o ano de "AAAA-MM-DD" (o dia fica no último do mês se não existir). */
+export function withMonth(iso: string, year: number, month: number): string {
+  const day = Number(iso.slice(8, 10)) || 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return toIsoDate(year, month, Math.min(day, last));
+}
 
 /** Soma dias a "AAAA-MM-DD". */
 export function shiftDays(iso: string, days: number): string {

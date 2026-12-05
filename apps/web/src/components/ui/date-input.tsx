@@ -12,6 +12,7 @@ import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import {
   MONTHS_PT,
+  MONTHS_SHORT_PT,
   WEEKDAYS_PT,
   formatDateText,
   formatDateTimeText,
@@ -21,6 +22,8 @@ import {
   parseTimeText,
   shiftDays,
   shiftMonths,
+  toIsoDate,
+  withMonth,
 } from '@/lib/date-input';
 import { cn } from '@/lib/utils';
 
@@ -50,24 +53,50 @@ interface CalendarProps {
   footer?: ReactNode;
 }
 
-/** Grelha do mês (segunda a domingo), com teclado: setas, Page Up/Down (mês), Início/Fim (semana). */
+/** Quantos anos de cada vez na lista de anos (4 colunas × 3 linhas). */
+const YEAR_PAGE = 12;
+
+const navButton = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg';
+const cellButton =
+  'inline-flex h-11 items-center justify-center rounded-lg text-sm transition-colors ' +
+  'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
+
+/**
+ * Grelha do mês (segunda a domingo), com teclado: setas, Page Up/Down (mês),
+ * Início/Fim (semana). Carregar no nome do mês abre a lista dos meses e, daí,
+ * a dos anos: para ir longe (um ano ou dois à frente) sem carregar vinte vezes
+ * na seta.
+ */
 export function Calendar({ value, onSelect, min, max, footer }: CalendarProps) {
   const today = todayIso();
   const [focus, setFocus] = useState(value || today);
+  const [view, setView] = useState<'dias' | 'meses' | 'anos'>('dias');
   const grid = monthGrid(focus);
   const month = Number(focus.slice(5, 7));
   const year = Number(focus.slice(0, 4));
   const gridRef = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
 
-  // Depois de mudar o dia com o teclado, o foco acompanha (a grelha é redesenhada).
+  // Depois de mudar o dia com o teclado (ou de escolher o mês), o foco acompanha.
   useEffect(() => {
-    if (!moved.current) return;
+    if (!moved.current || view !== 'dias') return;
     moved.current = false;
     gridRef.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
-  }, [focus]);
+  }, [focus, view]);
 
   const disabled = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
+  /** O mês inteiro está fora do intervalo permitido? (o mesmo para o ano) */
+  const monthOff = (y: number, m: number) =>
+    (min !== undefined && toIsoDate(y, m, new Date(Date.UTC(y, m, 0)).getUTCDate()) < min) || (max !== undefined && toIsoDate(y, m, 1) > max);
+  const yearOff = (y: number) => (min !== undefined && `${y}-12-31` < min) || (max !== undefined && `${y}-01-01` > max);
+  const firstYear = Math.floor(year / YEAR_PAGE) * YEAR_PAGE;
+
+  /** Volta aos dias no mês escolhido, com o foco no dia. */
+  function pickMonth(y: number, m: number) {
+    moved.current = true;
+    setFocus(withMonth(focus, y, m));
+    setView('dias');
+  }
 
   function onKeyDown(e: KeyboardEvent) {
     const weekday = (new Date(`${focus}T12:00:00Z`).getUTCDay() + 6) % 7;
@@ -88,30 +117,95 @@ export function Calendar({ value, onSelect, min, max, footer }: CalendarProps) {
     setFocus(move());
   }
 
+  // As setas e o título mudam com o que está à vista: dias (mês a mês), meses
+  // (ano a ano) e anos (doze a doze).
+  const clampYear = (y: number) => Math.min(Math.max(y, 1900), 2100);
+  const step = (dir: -1 | 1) => {
+    if (view === 'dias') setFocus(shiftMonths(focus, dir));
+    else if (view === 'meses') setFocus(withMonth(focus, clampYear(year + dir), month));
+    else setFocus(withMonth(focus, clampYear(year + dir * YEAR_PAGE), month));
+  };
+  const navLabel =
+    view === 'dias' ? ['Mês anterior', 'Mês seguinte'] : view === 'meses' ? ['Ano anterior', 'Ano seguinte'] : ['Anos anteriores', 'Anos seguintes'];
+
   return (
     <div className="w-[17.5rem] select-none">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setFocus(shiftMonths(focus, -1))}
-          aria-label="Mês anterior"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg"
-        >
+        <button type="button" onClick={() => step(-1)} aria-label={navLabel[0]} className={navButton}>
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </button>
-        <p className="text-sm font-semibold" aria-live="polite">
-          {MONTHS_PT[month - 1]} de {year}
-        </p>
-        <button
-          type="button"
-          onClick={() => setFocus(shiftMonths(focus, 1))}
-          aria-label="Mês seguinte"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-3 hover:text-fg"
-        >
+        {view === 'anos' ? (
+          <p className="text-sm font-semibold tabular" aria-live="polite">
+            {firstYear} – {firstYear + YEAR_PAGE - 1}
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setView(view === 'dias' ? 'meses' : 'anos')}
+            aria-label={view === 'dias' ? 'Escolher o mês e o ano' : 'Escolher o ano'}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-semibold hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+          >
+            <span aria-live="polite">{view === 'dias' ? `${MONTHS_PT[month - 1]} de ${year}` : year}</span>
+            <ChevronDown className="h-4 w-4 text-muted" aria-hidden />
+          </button>
+        )}
+        <button type="button" onClick={() => step(1)} aria-label={navLabel[1]} className={navButton}>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </button>
       </div>
-      <div role="grid" aria-label={`${MONTHS_PT[month - 1]} de ${year}`} ref={gridRef} onKeyDown={onKeyDown}>
+      {view === 'meses' ? (
+        <div className="grid grid-cols-3 gap-1.5 py-1" role="group" aria-label={`Meses de ${year}`}>
+          {MONTHS_SHORT_PT.map((name, i) => {
+            const m = i + 1;
+            const chosen = value.slice(0, 7) === `${year}-${String(m).padStart(2, '0')}`;
+            return (
+              <button
+                key={name}
+                type="button"
+                disabled={monthOff(year, m)}
+                onClick={() => pickMonth(year, m)}
+                aria-label={`${MONTHS_PT[i]} de ${year}`}
+                className={cn(
+                  cellButton,
+                  chosen
+                    ? 'bg-accent font-semibold text-accent-fg'
+                    : today.slice(0, 7) === `${year}-${String(m).padStart(2, '0')}`
+                      ? 'border border-accent/70 text-accent-text hover:bg-surface-3'
+                      : 'text-fg hover:bg-surface-3',
+                )}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : view === 'anos' ? (
+        <div className="grid grid-cols-4 gap-1.5 py-1" role="group" aria-label="Anos">
+          {Array.from({ length: YEAR_PAGE }, (_, i) => firstYear + i).map((y) => (
+            <button
+              key={y}
+              type="button"
+              disabled={yearOff(y)}
+              onClick={() => {
+                setFocus(withMonth(focus, y, month));
+                setView('meses');
+              }}
+              className={cn(
+                cellButton,
+                'tabular',
+                value.slice(0, 4) === String(y)
+                  ? 'bg-accent font-semibold text-accent-fg'
+                  : today.slice(0, 4) === String(y)
+                    ? 'border border-accent/70 text-accent-text hover:bg-surface-3'
+                    : 'text-fg hover:bg-surface-3',
+              )}
+            >
+              {y}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div hidden={view !== 'dias'} role="grid" aria-label={`${MONTHS_PT[month - 1]} de ${year}`} ref={gridRef} onKeyDown={onKeyDown}>
         <div role="row" className="grid grid-cols-7">
           {WEEKDAYS_PT.map((d) => (
             <span key={d} role="columnheader" className="py-1 text-center text-xs font-medium text-muted">

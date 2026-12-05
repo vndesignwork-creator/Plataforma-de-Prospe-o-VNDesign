@@ -7,6 +7,7 @@ import {
   parseDateTimeText,
   parseTimeText,
   shiftMonths,
+  withMonth,
 } from './date-input';
 
 describe('datas escritas à mão', () => {
@@ -38,5 +39,16 @@ describe('datas escritas à mão', () => {
     expect(grid[0]).toBe('2026-09-28'); // 1 de outubro de 2026 é quinta
     expect(grid[3]).toBe('2026-10-01');
     expect(shiftMonths('2026-01-31', 1)).toBe('2026-02-28');
+  });
+});
+
+describe('withMonth', () => {
+  it('troca o mês e o ano', () => {
+    expect(withMonth('2026-10-15', 2027, 3)).toBe('2027-03-15');
+  });
+
+  it('encolhe o dia quando o mês é mais curto', () => {
+    expect(withMonth('2026-01-31', 2026, 2)).toBe('2026-02-28');
+    expect(withMonth('2026-03-31', 2028, 2)).toBe('2028-02-29');
   });
 });
