@@ -175,6 +175,13 @@ export async function submitFreeAudit(token: string, fields: Record<string, unkn
     return { ok: false, status: 422, message: 'Verifique os campos assinalados.', errors };
   }
   const input = parsed.data;
+  // E um limite que não depende do endereço de quem pede: a análise é enviada por
+  // email para o endereço escrito no formulário, e ninguém precisa de a receber
+  // três vezes em meia hora (sem isto, dava para usar a tua página e o teu email
+  // para encher a caixa de outra pessoa).
+  if (rateLimited(`email:${normalizeEmail(input.email) ?? input.email.toLowerCase()}`)) {
+    return { ok: false, status: 429, message: 'Já enviámos uma análise para esse email há pouco. Veja a caixa de entrada (e o spam) ou tente mais tarde.' };
+  }
   const secret = ws.settings.turnstile_site_key && ws.settings.turnstile_secret ? openSecret(ws.settings.turnstile_secret) : null;
   if (secret && !(await turnstileOk(secret, input.turnstile, meta.ip))) {
     return { ok: false, status: 422, message: 'Confirme que não é um robô e envie outra vez.', errors: { turnstile: ['Confirme que não é um robô.'] } };

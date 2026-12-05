@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { submitSiteForm } from '@/server/services/site-form';
+import { clientIp } from '@/server/client-ip';
 
 /*
  * POST /api/v1/public/forms/{código} — formulário do site (sem login).
@@ -43,7 +44,7 @@ const page = (message: string) =>
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const fields = await readFields(req);
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req);
   const result = await submitSiteForm((await params).token, fields, { ip, referer: req.headers.get('referer') });
   const wantsJson = (req.headers.get('accept') ?? '').includes('application/json') || (req.headers.get('content-type') ?? '').includes('application/json');
   if (wantsJson) {

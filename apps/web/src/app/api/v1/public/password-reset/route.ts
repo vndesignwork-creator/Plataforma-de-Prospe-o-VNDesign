@@ -2,6 +2,7 @@ import { PASSWORD_RESET_REPLY } from '@vndesign/core';
 import { NextResponse } from 'next/server';
 import { publicOrigin } from '@/lib/public-url';
 import { sendPasswordReset } from '@/server/services/password-reset';
+import { clientIp } from '@/server/client-ip';
 
 /**
  * POST /api/v1/public/password-reset — "Esqueci-me da palavra-passe" (sem
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     return NextResponse.json({ error: { title: 'Email inválido', detail: 'Indica um email válido.' } }, { status: 422 });
   }
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
+  const ip = clientIp(request);
   const result = await sendPasswordReset(email, publicOrigin(request), ip);
   if (!result.ok) {
     const tooMany = result.status === 429;

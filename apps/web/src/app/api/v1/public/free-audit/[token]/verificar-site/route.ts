@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { checkFreeAuditSite } from '@/server/services/free-audit';
+import { clientIp } from '@/server/client-ip';
 
 export const runtime = 'nodejs';
 
@@ -12,7 +13,7 @@ export function OPTIONS() {
 
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const url = new URL(req.url).searchParams.get('url') ?? '';
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req);
   const result = await checkFreeAuditSite((await params).token, url, { ip }).catch(() => ({ ok: true, message: null }));
   if (!result) return NextResponse.json({ ok: false, message: 'Esta página não existe ou foi desligada.' }, { status: 404, headers: CORS });
   return NextResponse.json(result, { headers: { ...CORS, 'Cache-Control': 'no-store' } });

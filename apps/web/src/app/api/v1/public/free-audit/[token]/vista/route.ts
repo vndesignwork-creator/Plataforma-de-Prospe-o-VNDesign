@@ -1,4 +1,5 @@
 import { countFreeAuditView } from '@/server/services/free-audit';
+import { clientIp } from '@/server/client-ip';
 
 export const runtime = 'nodejs';
 
@@ -26,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   } catch {
     // corpo inválido: não conta
   }
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req);
   await countFreeAuditView((await params).token, page, ip).catch((e) => console.warn('[análise grátis] vista', e instanceof Error ? e.message : e));
   return new Response(null, { status: 204, headers: CORS });
 }

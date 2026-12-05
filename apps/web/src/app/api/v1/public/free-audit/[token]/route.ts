@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { freeAuditPage, recordPluginCaller, submitFreeAudit, type FreeAuditResult } from '@/server/services/free-audit';
 import { checkCronStaleness } from '@/server/services/platform';
 import { WP_PLUGIN_VERSION } from '@/server/wp-plugin/plugin-files.generated';
+import { clientIp } from '@/server/client-ip';
 
 export const runtime = 'nodejs';
 
@@ -60,7 +61,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const fields = await readFields(req);
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip');
+  const ip = clientIp(req);
   let result: FreeAuditResult;
   try {
     result = await submitFreeAudit((await params).token, fields, { ip });
