@@ -8,7 +8,7 @@
 import { renewalMonthly, summarizePayments, todayIso, type Client, type Lead, type LeadTask, type RenewalPeriod } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { fromPostgrest } from '../http';
-import { IN_BATCH, selectInBatches } from '../batch';
+import { IN_BATCH, selectAllInBatches } from '../batch';
 import { LEAD_SELECT } from './leads';
 import { projectValues } from './project-tools';
 import { listTasksForLeads } from './tasks';
@@ -49,8 +49,10 @@ export async function listClients(ctx: ApiContext): Promise<Client[]> {
 
   const [tasks, payments, values, renewals, kits] = await Promise.all([
     listTasksForLeads(ctx, ids),
-    selectInBatches<{ lead_id: string; amount: number | string; due_on: string | null; paid_on: string | null }>(ids, (batch) =>
-      ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch),
+    // Página a página dentro de cada lote: muitos clientes com vários pagamentos cada
+    // passam as 1000 linhas por pedido e os totais do separador Clientes saíam curtos.
+    selectAllInBatches<{ lead_id: string; amount: number | string; due_on: string | null; paid_on: string | null }>(ids, (batch, from, to) =>
+      ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
     ),
     projectValues(ctx, leads.filter((l) => clientOf.has(l.id))),
     Promise.all(

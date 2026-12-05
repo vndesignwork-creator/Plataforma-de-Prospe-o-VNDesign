@@ -38,7 +38,7 @@ import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { renderDiagnosisPdf } from '../proposals/diagnosis-pdf';
 import { createSupabaseAdminClient } from '../supabase-admin';
-import { selectInBatches } from '../batch';
+import { selectAllInBatches, selectInBatches } from '../batch';
 import { systemContext } from '../system-context';
 import { createActivity } from './activities';
 import { runLeadAudit } from './audits';
@@ -413,8 +413,15 @@ export async function freeAuditStats(ctx: ApiContext): Promise<FreeAuditStats> {
   // dava um URL que o PostgREST recusa (414) e o cartão deixava de abrir.
   const [leads, replies] = await Promise.all([
     selectInBatches<{ id: string; status: string }>(ids, (batch) => ctx.supabase.from('leads').select('id, status').in('id', batch)),
-    selectInBatches<{ lead_id: string; created_at: string }>(ids, (batch) =>
-      ctx.supabase.from('lead_activities').select('lead_id, created_at').eq('workspace_id', ctx.workspaceId).eq('type', 'email_received').in('lead_id', batch),
+    selectAllInBatches<{ lead_id: string; created_at: string }>(ids, (batch, from, to) =>
+      ctx.supabase
+        .from('lead_activities')
+        .select('lead_id, created_at')
+        .eq('workspace_id', ctx.workspaceId)
+        .eq('type', 'email_received')
+        .in('lead_id', batch)
+        .order('id')
+        .range(from, to),
     ),
   ]);
   // Só os pedidos cujo lead ainda existe (os apagados vão para a reciclagem e saem da conta).

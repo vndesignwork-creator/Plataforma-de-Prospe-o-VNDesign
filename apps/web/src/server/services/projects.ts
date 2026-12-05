@@ -6,7 +6,7 @@
 import { DEFAULT_PROJECT_INFO, UPSELL_TASK_PREFIX, addDays, addMonths, entrySeconds, summarizePayments, todayIso, type Lead, type Project, type ProjectComplete } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { fromPostgrest } from '../http';
-import { selectInBatches } from '../batch';
+import { selectAllInBatches } from '../batch';
 import { LEAD_SELECT, getLead } from './leads';
 import { expenseTotals, projectInfoMap, projectValues } from './project-tools';
 import { createTask, listTasksForLeads } from './tasks';
@@ -53,28 +53,35 @@ export async function listProjects(ctx: ApiContext, state: 'active' | 'completed
   const [tasks, payments, revisions, time, deliverables, infos, values, expenses, recentActivity] = await Promise.all([
     // Completas (como GET /leads/{id}/tasks): a página Projetos não as pede uma a uma.
     listTasksForLeads(ctx, ids),
-    selectInBatches<{ lead_id: string; amount: number | string; due_on: string | null; paid_on: string | null }>(ids, (batch) =>
-      ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch),
+    // Página a página dentro de cada lote de ids: 150 projetos com vários pagamentos,
+    // blocos de tempo ou entregas cada passam as 1000 linhas que o PostgREST devolve
+    // de cada vez — o pago, as horas e o progresso saíam curtos, sem aviso.
+    selectAllInBatches<{ lead_id: string; amount: number | string; due_on: string | null; paid_on: string | null }>(ids, (batch, from, to) =>
+      ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
     ),
-    selectInBatches<{ lead_id: string }>(ids, (batch) => ctx.supabase.from('project_revisions').select('lead_id').eq('workspace_id', ws).in('lead_id', batch)),
-    selectInBatches<{ lead_id: string; user_id: string; started_at: string; ended_at: string | null }>(ids, (batch) =>
-      ctx.supabase.from('project_time_entries').select('lead_id, user_id, started_at, ended_at').eq('workspace_id', ws).in('lead_id', batch),
+    selectAllInBatches<{ lead_id: string }>(ids, (batch, from, to) =>
+      ctx.supabase.from('project_revisions').select('lead_id').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
     ),
-    selectInBatches<{ lead_id: string; status: string }>(ids, (batch) =>
-      ctx.supabase.from('project_deliverables').select('lead_id, status').eq('workspace_id', ws).in('lead_id', batch),
+    selectAllInBatches<{ lead_id: string; user_id: string; started_at: string; ended_at: string | null }>(ids, (batch, from, to) =>
+      ctx.supabase.from('project_time_entries').select('lead_id, user_id, started_at, ended_at').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
+    ),
+    selectAllInBatches<{ lead_id: string; status: string }>(ids, (batch, from, to) =>
+      ctx.supabase.from('project_deliverables').select('lead_id, status').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
     ),
     projectInfoMap(ctx, ids),
     projectValues(ctx, leads),
     expenseTotals(ctx, ids),
     // Em que projetos mexi nos últimos dias (para o cartão "A trabalhar agora").
-    selectInBatches<{ lead_id: string; created_at: string }>(ids, (batch) =>
+    selectAllInBatches<{ lead_id: string; created_at: string }>(ids, (batch, from, to) =>
       ctx.supabase
         .from('lead_activities')
         .select('lead_id, created_at')
         .eq('workspace_id', ws)
         .eq('actor_user_id', ctx.user.id)
         .gte('created_at', new Date(Date.now() - 7 * 86_400_000).toISOString())
-        .in('lead_id', batch),
+        .in('lead_id', batch)
+        .order('id')
+        .range(from, to),
     ),
   ]);
   // A atividade mais recente de cada projeto (só a minha).

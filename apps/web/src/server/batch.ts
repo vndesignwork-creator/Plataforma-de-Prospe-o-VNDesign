@@ -47,3 +47,22 @@ export async function selectAllPages<T>(
   }
   return rows;
 }
+
+/**
+ * As duas coisas ao mesmo tempo: lotes de ids e páginas dentro de cada lote. Para
+ * tabelas com várias linhas por lead (pagamentos, blocos de tempo, tarefas,
+ * atividades), 150 ids chegam facilmente às 1000 linhas e o PostgREST corta aí sem
+ * avisar — as contas saíam curtas. `selectInBatches` só serve quando cada id dá uma
+ * linha (procurar leads por id, por exemplo). A consulta tem de ter uma ordem estável.
+ */
+export async function selectAllInBatches<T>(
+  ids: readonly string[],
+  page: (batch: string[], from: number, to: number) => PromiseLike<{ data: unknown; error: PostgrestError | null }>,
+): Promise<T[]> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return [];
+  const batches: string[][] = [];
+  for (let i = 0; i < unique.length; i += IN_BATCH) batches.push(unique.slice(i, i + IN_BATCH));
+  const parts = await Promise.all(batches.map((batch) => selectAllPages<T>((from, to) => page(batch, from, to))));
+  return parts.flat();
+}

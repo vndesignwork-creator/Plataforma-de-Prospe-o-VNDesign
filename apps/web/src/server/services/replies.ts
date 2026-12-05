@@ -6,7 +6,7 @@
  */
 import { replyKind, needsAnswer, type Lead, type ReplyItem, type Replies } from '@vndesign/core';
 import type { ApiContext } from '../context';
-import { selectInBatches } from '../batch';
+import { selectAllInBatches, selectInBatches } from '../batch';
 import { fromPostgrest } from '../http';
 import { LEAD_SELECT, getLead } from './leads';
 
@@ -48,7 +48,10 @@ export async function getReplies(ctx: ApiContext, days: number): Promise<Replies
       // A equipa de prospeção vê só os leads de que é responsável.
       return ctx.role === 'prospector' ? q.eq('assigned_to', ctx.user.id) : q;
     }),
-    selectInBatches<{ lead_id: string; created_at: string }>(leadIds, (batch) =>
+    // Página a página dentro de cada lote (o `.limit()` não aumenta as 1000 linhas que
+    // o PostgREST devolve de cada vez): sem isto, um lead já respondido podia ficar
+    // sem a resposta na conta e aparecer como se faltasse responder.
+    selectAllInBatches<{ lead_id: string; created_at: string }>(leadIds, (batch, from, to) =>
       ctx.supabase
         .from('lead_activities')
         .select('lead_id, created_at')
@@ -57,7 +60,8 @@ export async function getReplies(ctx: ApiContext, days: number): Promise<Replies
         .in('lead_id', batch)
         .gte('created_at', since)
         .order('created_at', { ascending: false })
-        .limit(2000),
+        .order('id')
+        .range(from, to),
     ),
   ]);
   const leads = new Map(leadRows.map((l) => [l.id, l]));

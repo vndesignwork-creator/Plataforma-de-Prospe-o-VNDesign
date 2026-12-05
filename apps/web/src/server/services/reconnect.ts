@@ -6,7 +6,7 @@
  */
 import { RECONNECT_TEMPLATE, UPSELL_TASK_PREFIX, addMonths, todayIso, type ReconnectClient, type ReconnectQuery } from '@vndesign/core';
 import type { ApiContext } from '../context';
-import { selectInBatches } from '../batch';
+import { selectAllInBatches, selectInBatches } from '../batch';
 import { fromPostgrest } from '../http';
 import { lisbonMidnight } from './prospecting';
 
@@ -64,14 +64,18 @@ export async function listReconnectClients(ctx: ApiContext, query: ReconnectQuer
         .is('done_at', null)
         .ilike('title', `${UPSELL_TASK_PREFIX}%`),
     ),
-    selectInBatches<{ lead_id: string; type: string; payload: Record<string, unknown> | null }>(ids, (batch) =>
+    // Página a página dentro de cada lote: são meses de emails e notas por cliente e,
+    // passadas as 1000 linhas, um cliente já contactado voltava a aparecer na lista.
+    selectAllInBatches<{ lead_id: string; type: string; payload: Record<string, unknown> | null }>(ids, (batch, from, to) =>
       ctx.supabase
         .from('lead_activities')
         .select('lead_id, type, payload')
         .eq('workspace_id', ctx.workspaceId)
         .in('lead_id', batch)
         .gte('created_at', cutoff)
-        .in('type', ['email_sent', 'email_copied', 'note']),
+        .in('type', ['email_sent', 'email_copied', 'note'])
+        .order('id')
+        .range(from, to),
     ),
   ]);
   const skip = new Set(tasks.map((t) => t.lead_id));

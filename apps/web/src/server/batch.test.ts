@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IN_BATCH, PAGE_SIZE, selectAllPages, selectInBatches } from './batch';
+import { IN_BATCH, PAGE_SIZE, selectAllInBatches, selectAllPages, selectInBatches } from './batch';
 
 /** Uma tabela a fingir: devolve no máximo PAGE_SIZE linhas por pedido, como o PostgREST. */
 function fakeTable(rows: number) {
@@ -58,6 +58,39 @@ describe('selectInBatches', () => {
     ).toEqual([]);
     expect(pedidos).toBe(0);
     const rows = await selectInBatches<{ id: string }>(['a', 'a', 'b'], async (batch) => ({ data: batch.map((id) => ({ id })), error: null }));
+    expect(rows.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('selectAllInBatches', () => {
+  it('parte os ids em lotes e, dentro de cada um, vai página a página', async () => {
+    // 300 ids (dois lotes) com 8 linhas por id: 1200 linhas em cada lote, logo duas
+    // páginas por lote — era aqui que o PostgREST cortava nas 1000 e ninguém sabia.
+    const ids = Array.from({ length: IN_BATCH * 2 }, (_, i) => `id-${i}`);
+    const POR_ID = 8;
+    const pedidos: { lote: number; from: number }[] = [];
+    const rows = await selectAllInBatches<{ id: string; n: number }>(ids, async (batch, from, to) => {
+      pedidos.push({ lote: batch.length, from });
+      const todas = batch.flatMap((id) => Array.from({ length: POR_ID }, (_, n) => ({ id, n })));
+      return { data: todas.slice(from, Math.min(to + 1, from + PAGE_SIZE)), error: null };
+    });
+    expect(rows).toHaveLength(ids.length * POR_ID);
+    expect(new Set(rows.map((r) => `${r.id}|${r.n}`)).size).toBe(ids.length * POR_ID);
+    // Dois lotes × (uma página cheia + uma incompleta).
+    expect(pedidos).toHaveLength(4);
+    expect(pedidos.filter((p) => p.from === 0)).toHaveLength(2);
+  });
+
+  it('não faz pedidos sem ids e ignora os repetidos', async () => {
+    let pedidos = 0;
+    expect(
+      await selectAllInBatches([], async () => {
+        pedidos++;
+        return { data: [], error: null };
+      }),
+    ).toEqual([]);
+    expect(pedidos).toBe(0);
+    const rows = await selectAllInBatches<{ id: string }>(['a', 'a', 'b'], async (batch) => ({ data: batch.map((id) => ({ id })), error: null }));
     expect(rows.map((r) => r.id)).toEqual(['a', 'b']);
   });
 });

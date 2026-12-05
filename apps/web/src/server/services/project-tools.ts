@@ -40,7 +40,7 @@ import {
   projectProfit,
 } from '@vndesign/core';
 import type { ApiContext } from '../context';
-import { selectInBatches } from '../batch';
+import { selectAllInBatches, selectInBatches } from '../batch';
 import { ApiError, fromPostgrest } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { getLead } from './leads';
@@ -197,8 +197,10 @@ export async function projectValues(ctx: ApiContext, leads: { id: string; estima
     selectInBatches<{ lead_id: string; total: number | string }>(ids, (batch) =>
       ctx.supabase.from('proposals').select('lead_id, total').eq('workspace_id', ctx.workspaceId).eq('status', 'aceite').in('lead_id', batch),
     ),
-    selectInBatches<{ lead_id: string; amount: number | string }>(ids, (batch) =>
-      ctx.supabase.from('lead_payments').select('lead_id, amount').eq('workspace_id', ctx.workspaceId).in('lead_id', batch),
+    // Página a página dentro de cada lote (vários pagamentos por projeto passam
+    // facilmente as 1000 linhas que o PostgREST devolve de cada vez).
+    selectAllInBatches<{ lead_id: string; amount: number | string }>(ids, (batch, from, to) =>
+      ctx.supabase.from('lead_payments').select('lead_id, amount').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('id').range(from, to),
     ),
   ]);
   for (const lead of leads) {
@@ -440,8 +442,8 @@ export async function deleteExpense(ctx: ApiContext, id: string): Promise<void> 
 export async function expenseTotals(ctx: ApiContext, leadIds: string[]): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (!leadIds.length) return map;
-  const rows = await selectInBatches<{ lead_id: string; amount: number | string }>(leadIds, (batch) =>
-    ctx.supabase.from('project_expenses').select('lead_id, amount').eq('workspace_id', ctx.workspaceId).in('lead_id', batch),
+  const rows = await selectAllInBatches<{ lead_id: string; amount: number | string }>(leadIds, (batch, from, to) =>
+    ctx.supabase.from('project_expenses').select('lead_id, amount').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('id').range(from, to),
   );
   for (const r of rows) map.set(r.lead_id, Math.round(((map.get(r.lead_id) ?? 0) + Number(r.amount)) * 100) / 100);
   return map;

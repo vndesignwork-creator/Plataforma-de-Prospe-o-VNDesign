@@ -27,6 +27,7 @@ import {
   type TodayTasks,
 } from '@vndesign/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { selectAllInBatches } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
@@ -94,26 +95,36 @@ export async function listTasksForLeads(ctx: ApiContext, leadIds: string[]): Pro
   const out = new Map<string, LeadTask[]>();
   if (!leadIds.length) return out;
   const select = await taskSelect();
-  const rows: (LeadTask & { lead_id: string })[] = [];
   const seconds = new Map<string, number>();
-  for (let i = 0; i < leadIds.length; i += 100) {
-    const batch = leadIds.slice(i, i + 100);
-    const [tasks, time] = await Promise.all([
-      ctx.supabase.from('lead_tasks').select(select).eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('position').order('created_at'),
+  // Em lotes de ids e página a página: 150 projetos com uma dúzia de tarefas (e de
+  // blocos de tempo) cada passam as 1000 linhas que o PostgREST devolve de cada vez —
+  // faltavam tarefas na página Projetos e no separador Clientes, e as horas saíam curtas.
+  const [rows, time] = await Promise.all([
+    selectAllInBatches<LeadTask & { lead_id: string }>(leadIds, (batch, from, to) =>
+      ctx.supabase
+        .from('lead_tasks')
+        .select(select)
+        .eq('workspace_id', ctx.workspaceId)
+        .in('lead_id', batch)
+        .order('position')
+        .order('created_at')
+        .order('id')
+        .range(from, to),
+    ),
+    selectAllInBatches<{ task_id: string; started_at: string; ended_at: string }>(leadIds, (batch, from, to) =>
       ctx.supabase
         .from('project_time_entries')
         .select('task_id, started_at, ended_at')
         .eq('workspace_id', ctx.workspaceId)
         .in('lead_id', batch)
         .not('task_id', 'is', null)
-        .not('ended_at', 'is', null),
-    ]);
-    if (tasks.error) throw fromPostgrest(tasks.error);
-    rows.push(...((tasks.data ?? []) as unknown as (LeadTask & { lead_id: string })[]));
-    for (const e of (time.data ?? []) as { task_id: string; started_at: string; ended_at: string }[]) {
-      seconds.set(e.task_id, (seconds.get(e.task_id) ?? 0) + entrySeconds(e));
-    }
-  }
+        .not('ended_at', 'is', null)
+        .order('id')
+        .range(from, to),
+      // Sem a tabela dos blocos de tempo (antes da migração), as tarefas aparecem sem horas.
+    ).catch(() => []),
+  ]);
+  for (const e of time) seconds.set(e.task_id, (seconds.get(e.task_id) ?? 0) + entrySeconds(e));
   for (const t of rows) {
     const list = out.get(t.lead_id) ?? [];
     list.push(seconds.get(t.id) ? { ...t, time_seconds: seconds.get(t.id) } : t);
