@@ -42,7 +42,21 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
   const [settings, stats, leads, monitors, checks, ai, monthAi, problems] = await Promise.all([
     getSettings(ctx),
     statsPeriod(ctx, from, to),
-    admin.from('leads').select('origin').eq('workspace_id', ws).eq('internal', false).is('client_of', null).is('anonymized_at', null).gte('created_at', fromTs).lt('created_at', toTs).limit(10_000),
+    // Os leads da semana também página a página: uma importação grande passa das 1000
+    // linhas e a contagem por origem saía curta.
+    selectAllPages<{ origin: string | null }>((from, to) =>
+      admin
+        .from('leads')
+        .select('origin')
+        .eq('workspace_id', ws)
+        .eq('internal', false)
+        .is('client_of', null)
+        .is('anonymized_at', null)
+        .gte('created_at', fromTs)
+        .lt('created_at', toTs)
+        .order('id')
+        .range(from, to),
+    ),
     admin.from('site_monitors').select('id, url, lead:leads!inner(company_name)').eq('workspace_id', ws).eq('active', true).limit(500),
     // Uma verificação por site e por hora: a partir de 6 sites a semana passa das 1000
     // linhas que o PostgREST devolve de cada vez (o `.limit()` não as aumenta), por isso
@@ -60,7 +74,7 @@ export async function weeklyReportData(ctx: ApiContext, appUrl: string, now = ne
   ]);
 
   const origins = new Map<string, number>();
-  for (const l of (leads.data ?? []) as { origin: LeadOrigin | null }[]) {
+  for (const l of leads as { origin: LeadOrigin | null }[]) {
     const label = l.origin ? (LEAD_ORIGIN_META[l.origin]?.label ?? l.origin) : 'Sem registo';
     origins.set(label, (origins.get(label) ?? 0) + 1);
   }

@@ -7,10 +7,12 @@ import { ACCOUNTING_MONTH, monthLabel, monthRange, todayIso, type AccountingRepo
 import type { ApiContext } from '../context';
 import { fixedCostsOfMonth } from './fixed-costs';
 import { internalLeadIds } from './internal-projects';
-import { ApiError, fromPostgrest } from '../http';
+import { ApiError } from '../http';
+import { selectAllPages } from '../batch';
 import { getSettings } from './workspace';
 
 type Lead = { id: string; number: number; company_name: string };
+type Row = { lead_id: string; description: string; amount: number | string; paid_on?: string | null; method?: string | null; spent_on?: string; due_on?: string | null };
 const round = (n: number) => Math.round(n * 100) / 100;
 
 export async function accountingReport(ctx: ApiContext, month: string): Promise<AccountingReport> {
@@ -19,22 +21,53 @@ export async function accountingReport(ctx: ApiContext, month: string): Promise<
   if (!settings.features.accounting_report) throw new ApiError(404, 'Relatório desligado', 'Liga-o em Definições → Funcionalidades.');
   const { from, to } = monthRange(month);
   const today = todayIso();
+  // Página a página: o PostgREST devolve 1000 linhas de cada vez e o `.limit()` não as
+  // aumenta — o relatório que vai para a contabilidade ficava calado com os totais curtos
+  // (o "por receber" junta tudo o que está em dívida, não só o do mês).
   const [paid, spent, open] = await Promise.all([
-    ctx.supabase.from('lead_payments').select('lead_id, description, amount, paid_on, method').eq('workspace_id', ctx.workspaceId).gte('paid_on', from).lte('paid_on', to).order('paid_on').limit(5000),
+    selectAllPages<Row>((a, b) =>
+      ctx.supabase
+        .from('lead_payments')
+        .select('lead_id, description, amount, paid_on, method')
+        .eq('workspace_id', ctx.workspaceId)
+        .gte('paid_on', from)
+        .lte('paid_on', to)
+        .order('paid_on')
+        .order('id')
+        .range(a, b),
+    ),
     settings.features.expenses
-      ? ctx.supabase.from('project_expenses').select('lead_id, description, amount, spent_on').eq('workspace_id', ctx.workspaceId).gte('spent_on', from).lte('spent_on', to).order('spent_on').limit(5000)
-      : Promise.resolve({ data: [], error: null }),
-    ctx.supabase.from('lead_payments').select('lead_id, description, amount, due_on').eq('workspace_id', ctx.workspaceId).is('paid_on', null).or(`due_on.is.null,due_on.lte.${to}`).order('due_on', { nullsFirst: false }).limit(5000),
+      ? selectAllPages<Row>((a, b) =>
+          ctx.supabase
+            .from('project_expenses')
+            .select('lead_id, description, amount, spent_on')
+            .eq('workspace_id', ctx.workspaceId)
+            .gte('spent_on', from)
+            .lte('spent_on', to)
+            .order('spent_on')
+            .order('id')
+            .range(a, b),
+        )
+      : Promise.resolve([] as Row[]),
+    selectAllPages<Row>((a, b) =>
+      ctx.supabase
+        .from('lead_payments')
+        .select('lead_id, description, amount, due_on')
+        .eq('workspace_id', ctx.workspaceId)
+        .is('paid_on', null)
+        .or(`due_on.is.null,due_on.lte.${to}`)
+        .order('due_on', { nullsFirst: false })
+        .order('id')
+        .range(a, b),
+    ),
   ]);
-  for (const r of [paid, spent, open]) if (r.error) throw fromPostgrest(r.error);
-  type P = { lead_id: string; description: string; amount: number | string; paid_on?: string | null; method?: string | null; spent_on?: string; due_on?: string | null };
   // Os projetos próprios são meus, não de clientes: o que se gasta ou recebe neles
   // não entra no relatório que vai para a contabilidade.
   const internal = await internalLeadIds(ctx);
-  const mine = (rows: P[]) => rows.filter((r) => !internal.has(r.lead_id));
-  const paidRows = mine((paid.data ?? []) as P[]);
-  const spentRows = mine((spent.data ?? []) as P[]);
-  const openRows = mine((open.data ?? []) as P[]);
+  const mine = (rows: Row[]) => rows.filter((r) => !internal.has(r.lead_id));
+  const paidRows = mine(paid);
+  const spentRows = mine(spent);
+  const openRows = mine(open);
   const ids = [...new Set([...paidRows, ...spentRows, ...openRows].map((r) => r.lead_id))];
   const leads = new Map<string, Lead>();
   for (let i = 0; i < ids.length; i += 200) {

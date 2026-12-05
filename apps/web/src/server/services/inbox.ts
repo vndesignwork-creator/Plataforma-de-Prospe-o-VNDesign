@@ -26,6 +26,7 @@ import {
   type LeadStatus,
   type ReplyCheckResult,
 } from '@vndesign/core';
+import { selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { readInbox } from '../imap';
@@ -56,31 +57,39 @@ type LeadRow = {
 };
 
 async function watchedLeads(ctx: ApiContext): Promise<LeadRow[]> {
-  const { data, error } = await ctx.supabase
-    .from('leads')
-    .select('id, number, company_name, email, website, status, first_contact_on')
-    .eq('workspace_id', ctx.workspaceId)
-    .is('archived_at', null)
-    .is('anonymized_at', null)
-    .in('status', WATCHED)
-    .limit(5000);
-  if (error) throw fromPostgrest(error);
-  return (data ?? []) as LeadRow[];
+  // Página a página: o PostgREST devolve 1000 linhas de cada vez e o `.limit()` não as
+  // aumenta. Passados os 1000 leads a seguir, as respostas dos que ficassem de fora
+  // não eram reconhecidas — o email ficava sem resposta registada e sem aviso.
+  return selectAllPages<LeadRow>((from, to) =>
+    ctx.supabase
+      .from('leads')
+      .select('id, number, company_name, email, website, status, first_contact_on')
+      .eq('workspace_id', ctx.workspaceId)
+      .is('archived_at', null)
+      .is('anonymized_at', null)
+      .in('status', WATCHED)
+      .order('id')
+      .range(from, to),
+  );
 }
 
 /** Message-ID dos emails enviados pela plataforma → lead (para reconhecer o In-Reply-To). */
 async function sentMessageIds(ctx: ApiContext): Promise<Map<string, string>> {
-  const { data, error } = await ctx.supabase
-    .from('lead_activities')
-    .select('lead_id, message_id:payload->>message_id')
-    .eq('workspace_id', ctx.workspaceId)
-    .eq('type', 'email_sent')
-    .eq('payload->>via', 'platform')
-    .not('payload->>message_id', 'is', null)
-    .gte('created_at', new Date(Date.now() - 180 * 86_400_000).toISOString())
-    .limit(5000);
-  if (error) throw fromPostgrest(error);
-  return new Map(((data ?? []) as { lead_id: string; message_id: string }[]).map((r) => [r.message_id, r.lead_id]));
+  // Também página a página: seis meses de emails enviados passam das 1000 linhas e, sem
+  // o Message-ID na lista, a resposta não era ligada ao lead certo.
+  const rows = await selectAllPages<{ lead_id: string; message_id: string }>((from, to) =>
+    ctx.supabase
+      .from('lead_activities')
+      .select('lead_id, message_id:payload->>message_id')
+      .eq('workspace_id', ctx.workspaceId)
+      .eq('type', 'email_sent')
+      .eq('payload->>via', 'platform')
+      .not('payload->>message_id', 'is', null)
+      .gte('created_at', new Date(Date.now() - 180 * 86_400_000).toISOString())
+      .order('id')
+      .range(from, to),
+  );
+  return new Map(rows.map((r) => [r.message_id, r.lead_id]));
 }
 
 /** Respostas já registadas (para não as contar duas vezes). */

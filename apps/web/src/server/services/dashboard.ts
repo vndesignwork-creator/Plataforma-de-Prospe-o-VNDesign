@@ -11,6 +11,7 @@ import {
   type OriginStats,
 } from '@vndesign/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { fromPostgrest } from '../http';
 import { LEAD_SELECT } from './leads';
@@ -156,9 +157,13 @@ export async function getToday(ctx: ApiContext): Promise<Today> {
   ]);
   if (ctx.role !== 'prospector') return { ...today, hot, opened };
   // Equipa de prospeção: só os leads de que é responsável.
-  const { data: own, error } = await ctx.supabase.from('leads').select('id').eq('workspace_id', ctx.workspaceId).eq('assigned_to', ctx.user.id).limit(10_000);
-  if (error) throw fromPostgrest(error);
-  const mine = new Set(((own ?? []) as { id: string }[]).map((l) => l.id));
+  // Página a página (o PostgREST corta nas 1000 linhas por pedido, por mais alto que
+  // seja o `.limit()`): com mais de 1000 leads à responsabilidade da pessoa, os que
+  // ficassem de fora desapareciam da lista "Hoje" dela.
+  const own = await selectAllPages<{ id: string }>((from, to) =>
+    ctx.supabase.from('leads').select('id').eq('workspace_id', ctx.workspaceId).eq('assigned_to', ctx.user.id).order('id').range(from, to),
+  );
+  const mine = new Set(own.map((l) => l.id));
   const byLead = <T extends { id: string }>(list: T[]) => list.filter((l) => mine.has(l.id));
   const byRef = <T extends { lead: { id: string } }>(list: T[]) => list.filter((x) => mine.has(x.lead.id));
   // Tarefas: as dos leads dele e as soltas que lhe foram dadas.
