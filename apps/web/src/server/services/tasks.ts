@@ -27,7 +27,7 @@ import {
   type TodayTasks,
 } from '@vndesign/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { selectAllInBatches } from '../batch';
+import { IN_BATCH, selectAllInBatches } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
@@ -450,17 +450,23 @@ export async function deleteTask(ctx: ApiContext, id: string): Promise<void> {
  * Concluir aqui não cria a próxima das que se repetem (o lead já não interessa).
  */
 export async function closeOpenTasks(ctx: ApiContext, leadIds: string[], action: 'done' | 'delete'): Promise<number> {
-  const base = () => ctx.supabase.from('lead_tasks');
-  if (action === 'delete') {
-    const { error, count } = await base().delete({ count: 'exact' }).eq('workspace_id', ctx.workspaceId).in('lead_id', leadIds).is('done_at', null);
-    if (error) throw fromPostgrest(error);
-    return count ?? 0;
-  }
   const patch: Record<string, unknown> = { done_at: new Date().toISOString() };
-  if (await taskExtrasReady()) patch.done_by = ctx.user.id;
-  const { error, count } = await base().update(patch, { count: 'exact' }).eq('workspace_id', ctx.workspaceId).in('lead_id', leadIds).is('done_at', null);
-  if (error) throw fromPostgrest(error);
-  return count ?? 0;
+  if (action === 'done' && (await taskExtrasReady())) patch.done_by = ctx.user.id;
+  // Em lotes: os ids vão no endereço do pedido e 200 leads de uma vez (o máximo que o
+  // ecrã deixa marcar) davam um endereço demasiado comprido — o pedido era recusado
+  // (414) e as tarefas ficavam todas por arrumar.
+  let total = 0;
+  for (let i = 0; i < leadIds.length; i += IN_BATCH) {
+    const batch = leadIds.slice(i, i + IN_BATCH);
+    const base = ctx.supabase.from('lead_tasks');
+    const { error, count } =
+      action === 'delete'
+        ? await base.delete({ count: 'exact' }).eq('workspace_id', ctx.workspaceId).in('lead_id', batch).is('done_at', null)
+        : await base.update(patch, { count: 'exact' }).eq('workspace_id', ctx.workspaceId).in('lead_id', batch).is('done_at', null);
+    if (error) throw fromPostgrest(error);
+    total += count ?? 0;
+  }
+  return total;
 }
 
 /** Nova ordem das tarefas do lead (as que não vierem na lista mantêm a posição). */
