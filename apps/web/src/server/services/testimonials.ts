@@ -204,7 +204,7 @@ async function loadPublic(token: string) {
     admin
       .from("leads")
       .select(
-        "company_name, contact_name, created_by, anonymized_at, archived_at",
+        "company_name, contact_name, assigned_to, created_by, anonymized_at, archived_at",
       )
       .eq("id", data.lead_id)
       .maybeSingle(),
@@ -290,7 +290,11 @@ export async function submitTestimonial(
       type: "testimonial_received",
       payload: { rating: input.rating, can_publish: input.can_publish },
     });
-    const notify = (lead.created_by as string | null) ?? t.created_by;
+    // O responsável pelo lead primeiro; senão quem o criou, senão quem pediu o testemunho.
+    const notify =
+      (lead.assigned_to as string | null) ??
+      (lead.created_by as string | null) ??
+      t.created_by;
     if (notify) {
       await alertUser(t.workspace_id, notify, {
         kind: "client",

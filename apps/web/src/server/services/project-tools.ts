@@ -866,9 +866,12 @@ export async function clientDeliverableAction(
     });
   }
 
-  const { data: lead } = await admin.from('leads').select('created_by, number, company_name').eq('id', leadId).maybeSingle();
-  if (lead?.created_by) {
-    await alertUser(ws, lead.created_by as string, {
+  // Avisa quem é responsável pelo projeto (e só depois quem criou o lead), como nos
+  // restantes avisos do cliente: numa equipa, o responsável é quem tem de saber.
+  const { data: lead } = await admin.from('leads').select('assigned_to, created_by, number, company_name').eq('id', leadId).maybeSingle();
+  const notify = (lead?.assigned_to ?? lead?.created_by) as string | null;
+  if (lead && notify) {
+    await alertUser(ws, notify, {
       kind: 'client',
       leadId,
       title: input.action === 'approve' ? `✅ Entrega aprovada · ${lead.company_name}` : `✏️ Pedido de alterações · ${lead.company_name}`,
@@ -938,9 +941,10 @@ export async function createSharedPin(
     if (task) await admin.from('deliverable_pins').update({ task_id: (task as { id: string }).id }).eq('id', (data as { id: string }).id);
   }
 
-  const { data: lead } = await admin.from('leads').select('created_by, company_name').eq('id', leadId).maybeSingle();
-  if (lead?.created_by) {
-    await alertUser(ws, lead.created_by as string, {
+  const { data: lead } = await admin.from('leads').select('assigned_to, created_by, company_name').eq('id', leadId).maybeSingle();
+  const notify = (lead?.assigned_to ?? lead?.created_by) as string | null;
+  if (lead && notify) {
+    await alertUser(ws, notify, {
       kind: 'client',
       leadId,
       title: `💬 Comentário na imagem · ${lead.company_name}`,

@@ -110,7 +110,7 @@ async function loadPublic(token: string) {
   if (!data) return null;
   const [{ data: ws }, { data: lead }] = await Promise.all([
     admin.from('workspaces').select('settings').eq('id', data.workspace_id).maybeSingle(),
-    admin.from('leads').select('company_name, contact_name, created_by, anonymized_at, archived_at').eq('id', data.lead_id).maybeSingle(),
+    admin.from('leads').select('company_name, contact_name, assigned_to, created_by, anonymized_at, archived_at').eq('id', data.lead_id).maybeSingle(),
   ]);
   const features = WorkspaceSettingsSchema.parse(ws?.settings ?? {}).features;
   if (!lead || lead.anonymized_at || lead.archived_at || !features.projects || !features.briefing) return null;
@@ -242,7 +242,8 @@ export async function submitBriefing(token: string, form: FormData): Promise<{ f
     type: 'briefing_received',
     payload: { answers: answers.filter(Boolean).length, files: added.length, references: references.length - current.length },
   });
-  const notify = (lead.created_by as string | null) ?? briefing.created_by;
+  // O responsável pelo projeto primeiro; senão quem criou o lead, senão quem enviou o briefing.
+  const notify = (lead.assigned_to as string | null) ?? (lead.created_by as string | null) ?? briefing.created_by;
   if (notify) {
     await alertUser(briefing.workspace_id, notify, {
       kind: 'client',
