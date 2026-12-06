@@ -3,19 +3,35 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = { title: 'A atualizar' };
 
 /**
- * Mostrada pelo service worker quando o servidor responde 502/503/504 ou não responde
- * (está a ser publicada uma versão nova). Fica guardada no telemóvel/browser,
- * por isso não pode depender dos ficheiros do build (mudam a cada publicação): estilos
- * e script estão aqui dentro. Volta sozinha à página pedida quando o servidor responder.
+ * Mostrada pelo service worker quando o servidor responde 502/503/504 ou quando o
+ * pedido não chega a lado nenhum. São duas causas e o browser não as distingue:
+ * ou está a ser publicada uma versão nova, ou o computador ainda não tem rede
+ * (é o que acontece ao ligar o computador: o Chrome volta a abrir os separadores
+ * antes de o Wi-Fi ligar, e o `navigator.onLine` ainda diz que há ligação).
+ * Por isso o texto fala das duas.
+ *
+ * Fica guardada no telemóvel/browser, por isso não pode depender dos ficheiros do
+ * build (mudam a cada publicação): estilos e script estão aqui dentro. Volta sozinha
+ * à página pedida assim que a plataforma responder.
  */
 const retryScript = `
 (function () {
+  var timer = null;
+  var busy = false;
+  function later(ms) { clearTimeout(timer); timer = setTimeout(check, ms); }
   function check() {
+    if (busy) return;
+    busy = true;
     fetch('/api/version', { cache: 'no-store' })
-      .then(function (r) { if (r.ok) location.reload(); else setTimeout(check, 5000); })
-      .catch(function () { setTimeout(check, 5000); });
+      .then(function (r) { if (r.ok) { location.reload(); } else { busy = false; later(3000); } })
+      .catch(function () { busy = false; later(3000); });
   }
-  setTimeout(check, 4000);
+  // Assim que a rede volta (ligar o computador, voltar o Wi-Fi) tenta logo,
+  // em vez de esperar pela próxima tentativa.
+  window.addEventListener('online', function () { later(200); });
+  // E também ao voltar ao separador.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) later(200); });
+  later(2000);
 })();
 `;
 
@@ -39,10 +55,13 @@ export default function UpdatingPage() {
       <p style={{ fontWeight: 700, fontSize: 20, margin: 0 }}>
         <span style={{ color: '#ef5c32' }}>VN</span>Design <span style={{ color: '#a8a39a' }}>Leads</span>
       </p>
-      <h1 style={{ fontSize: 24, margin: 0 }}>A plataforma está a ser atualizada</h1>
-      <p style={{ maxWidth: 420, margin: 0, color: '#a8a39a', lineHeight: 1.5 }}>
-        Está a ser publicada uma versão nova. Esta página volta sozinha quando terminar — normalmente 1 a 3 minutos.
-        Não precisas de fazer nada.
+      <h1 style={{ fontSize: 24, margin: 0 }}>Sem ligação à plataforma</h1>
+      <p style={{ maxWidth: 460, margin: 0, color: '#a8a39a', lineHeight: 1.5 }}>
+        Isto acontece por uma de duas razões: a ligação à internet ainda está a arrancar (é o normal logo depois de ligar o
+        computador) ou está a ser publicada uma versão nova.
+      </p>
+      <p style={{ maxWidth: 460, margin: 0, color: '#a8a39a', lineHeight: 1.5 }}>
+        Esta página volta sozinha assim que a plataforma responder. Não precisas de fazer nada.
       </p>
       <button
         type="button"

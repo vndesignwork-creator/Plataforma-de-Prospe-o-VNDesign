@@ -7,6 +7,7 @@
 import { buildGeocodeQueries, parseNominatimResponse, type GeocodeBatchResult, type MapData, type MapLead } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
+import { selectAllPages } from '../batch';
 import { getLead, resolveAssigned, type LeadFilters, applyLeadFiltersTo } from './leads';
 
 const GEOCODER_URL = () => process.env.GEOCODER_URL || 'https://nominatim.openstreetmap.org/search';
@@ -113,14 +114,29 @@ export async function geocodeMissing(ctx: ApiContext, limit = 25): Promise<Geoco
 const MAP_SELECT =
   'id, number, company_name, status, city, address, latitude, longitude, geocode_status, estimated_value, next_action_on, sector:sectors(id, name, emoji, icon)';
 
+/**
+ * Quantos alfinetes o mapa desenha no máximo. O Leaflet põe um marcador por
+ * lead: a partir de alguns milhares o mapa fica pesado no telemóvel. Quem tem
+ * mais do que isto localizado vê o aviso e usa os filtros (estado, setor).
+ */
+const MAP_MAX = 3000;
+
 export async function getMapData(ctx: ApiContext, filters: LeadFilters): Promise<MapData> {
-  const located = applyLeadFiltersTo(
-    ctx.supabase.from('leads').select(MAP_SELECT).eq('workspace_id', ctx.workspaceId),
+  // Os leads localizados, página a página: um `.limit()` alto não serve, porque o
+  // PostgREST devolve no máximo 1000 linhas por pedido — com mais de 1000 leads no
+  // mapa, os restantes desapareciam sem aviso nenhum.
+  const locatedQuery = () =>
+    applyLeadFiltersTo(ctx.supabase.from('leads').select(MAP_SELECT).eq('workspace_id', ctx.workspaceId), resolveAssigned(ctx, filters))
+      .not('latitude', 'is', null)
+      .not('longitude', 'is', null);
+  const located = selectAllPages<MapLead>((from, to) => locatedQuery().order('number', { ascending: true }).order('id').range(from, to), MAP_MAX);
+  // O total verdadeiro (pode ser maior do que o que o mapa desenha).
+  const locatedCount = applyLeadFiltersTo(
+    ctx.supabase.from('leads').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId),
     resolveAssigned(ctx, filters),
   )
     .not('latitude', 'is', null)
-    .not('longitude', 'is', null)
-    .limit(5000);
+    .not('longitude', 'is', null);
   const counts = (status: 'missing' | 'not_found') => {
     let q = ctx.supabase
       .from('leads')
@@ -131,11 +147,11 @@ export async function getMapData(ctx: ApiContext, filters: LeadFilters): Promise
     q = status === 'missing' ? q.is('geocode_status', null).or('address.not.is.null,city.not.is.null') : q.eq('geocode_status', 'not_found');
     return q;
   };
-  const [rows, missing, notFound] = await Promise.all([located, counts('missing'), counts('not_found')]);
-  if (rows.error) throw fromPostgrest(rows.error);
-  const leads = ((rows.data ?? []) as unknown as MapLead[]).map((l) => ({
+  const [rows, total, missing, notFound] = await Promise.all([located, locatedCount, counts('missing'), counts('not_found')]);
+  if (total.error) throw fromPostgrest(total.error);
+  const leads = rows.map((l) => ({
     ...l,
     estimated_value: l.estimated_value === null ? null : Number(l.estimated_value),
   }));
-  return { leads, counts: { located: leads.length, missing: missing.count ?? 0, not_found: notFound.count ?? 0 } };
+  return { leads, counts: { located: total.count ?? leads.length, missing: missing.count ?? 0, not_found: notFound.count ?? 0 } };
 }

@@ -109,6 +109,7 @@ export function MapView() {
             {counts ? (
               <>
                 <span className="font-medium text-fg tabular">{leads.length}</span> no mapa
+                {counts.located > leads.length ? <> de <span className="tabular">{counts.located}</span> localizados</> : null}
                 {counts.missing ? (
                   <>
                     {' · '}
@@ -129,6 +130,11 @@ export function MapView() {
       {progress ? (
         <p className="text-sm text-muted" aria-live="polite">
           {progress} (o OpenStreetMap permite 1 pesquisa por segundo)
+        </p>
+      ) : null}
+      {counts && counts.located > leads.length ? (
+        <p className="text-sm text-muted">
+          O mapa desenha no máximo {leads.length} alfinetes para não ficar pesado. Usa os filtros (estado, setor) para ver os restantes.
         </p>
       ) : null}
 
