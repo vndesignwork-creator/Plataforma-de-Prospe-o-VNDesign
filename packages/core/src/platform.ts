@@ -96,7 +96,10 @@ export const BackupRestorePreviewSchema = z
     /** O ficheiro tem a folha "Tarefas" (cópias de 13/11/2026 em diante). */
     has_tasks: z.boolean(),
     missing_tasks: z.int(),
-    missing_tasks_sample: z.array(z.object({ number: z.int(), company_name: z.string(), title: z.string() })),
+    /** `number`/`company_name`: tarefas de um lead. `list`: o cartão das tarefas sem lead (vazio nas soltas). */
+    missing_tasks_sample: z.array(
+      z.object({ number: z.int().nullable(), company_name: z.string(), list: z.string().nullable(), title: z.string() }),
+    ),
   })
   .meta({ id: 'BackupRestorePreview' });
 export type BackupRestorePreview = z.infer<typeof BackupRestorePreviewSchema>;

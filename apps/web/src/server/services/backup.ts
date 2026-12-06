@@ -5,6 +5,7 @@
  * Funcionalidades.
  */
 import { WorkspaceSettingsSchema, todayIso, type WorkspaceSettings } from '@vndesign/core';
+import { selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError } from '../http';
 import { isMailConfigured, sendMail, sendWithAccount } from '../mailer';
@@ -14,7 +15,7 @@ import { leadsToXlsx, type BackupTask } from './export';
 import { listAllLeads } from './leads';
 import { loadSmtpAccount } from './mail-account';
 import { loadServiceCatalog } from './service-catalog';
-import { taskInternalReady } from './tasks';
+import { taskInternalReady, taskListsReady } from './tasks';
 import { getSettings } from './workspace';
 import { problemDetail, reportProblem, resolveProblem } from './platform';
 
@@ -37,7 +38,7 @@ export async function sendBackup(ctx: ApiContext): Promise<{ sent_to: string; le
   const text = [
     'Olá!',
     '',
-    `Em anexo segue a cópia de segurança semanal dos teus leads (${leads.length}, incluindo os arquivados) e das suas tarefas (${tasks.length}).`,
+    `Em anexo segue a cópia de segurança semanal dos teus leads (${leads.length}, incluindo os arquivados) e das tarefas (${tasks.length}, as dos leads e as dos cartões).`,
     'Guarda-a numa pasta tua (ex.: Google Drive). Se alguma vez precisares, carrega-a em Definições → Repor a partir de uma cópia: repõe só o que faltar.',
     '',
     'Para mudar o dia ou desligar: Definições → Funcionalidades.',
@@ -155,7 +156,11 @@ export async function runWeeklyBackups(options: { dryRun?: boolean; now?: Date }
   return results;
 }
 
-/** As tarefas dos leads da cópia (folha "Tarefas"). */
+/**
+ * As tarefas da cópia (folha "Tarefas"): as dos leads e também as que não são de
+ * nenhum lead — as dos cartões (listas) e as soltas da página Tarefas, que antes
+ * ficavam de fora da cópia e não havia como repor.
+ */
 async function backupTasks(ctx: ApiContext, leads: readonly { id: string; number: number; company_name: string }[]): Promise<BackupTask[]> {
   const byId = new Map(leads.map((l) => [l.id, l]));
   const out: BackupTask[] = [];
@@ -163,12 +168,19 @@ async function backupTasks(ctx: ApiContext, leads: readonly { id: string; number
   // baixo, portefólio) são criados outra vez por ela e, repostos de uma cópia,
   // entravam na página do cliente como se fossem tuas.
   const onlyMine = await taskInternalReady();
+  const withLists = await taskListsReady();
+  const listTitles = new Map<string, string>();
+  if (withLists) {
+    const lists = await selectAllPages<{ id: string; title: string }>((from, to) =>
+      ctx.supabase.from('task_lists').select('id, title').eq('workspace_id', ctx.workspaceId).order('id').range(from, to),
+    );
+    for (const l of lists) listTitles.set(l.id, l.title);
+  }
   for (let from = 0; from < 50_000; from += 1000) {
     const page = ctx.supabase
       .from('lead_tasks')
-      .select('lead_id, title, due_on, done_at')
+      .select(`lead_id, title, due_on, done_at${withLists ? ', list_id' : ''}`)
       .eq('workspace_id', ctx.workspaceId)
-      .not('lead_id', 'is', null)
       // Pela data e depois pelo id: muitas tarefas criadas de uma vez ficam com a
       // mesma data e, sem o id a desempatar, podiam repetir-se ou faltar entre páginas.
       .order('created_at')
@@ -176,11 +188,24 @@ async function backupTasks(ctx: ApiContext, leads: readonly { id: string; number
       .range(from, from + 999);
     const { data, error } = await (onlyMine ? page.eq('internal', false) : page);
     if (error) break;
-    for (const t of (data ?? []) as { lead_id: string; title: string; due_on: string | null; done_at: string | null }[]) {
-      const lead = byId.get(t.lead_id);
-      if (lead) out.push({ number: lead.number, company_name: lead.company_name, title: t.title, due_on: t.due_on, done_at: t.done_at });
+    for (const t of (data ?? []) as unknown as Row[]) {
+      if (t.lead_id) {
+        const lead = byId.get(t.lead_id);
+        if (lead) out.push({ number: lead.number, company_name: lead.company_name, list: null, title: t.title, due_on: t.due_on, done_at: t.done_at });
+        continue;
+      }
+      out.push({
+        number: null,
+        company_name: '',
+        list: (t.list_id && listTitles.get(t.list_id)) || null,
+        title: t.title,
+        due_on: t.due_on,
+        done_at: t.done_at,
+      });
     }
     if ((data?.length ?? 0) < 1000) break;
   }
   return out;
 }
+
+type Row = { lead_id: string | null; list_id?: string | null; title: string; due_on: string | null; done_at: string | null };

@@ -10,19 +10,23 @@ import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { BACKUP_TASKS_SHEET } from './export';
 import { analyzeFile, commitImport, previewImport, worksheetRows } from './imports';
+import { taskListsReady } from './tasks';
 
-type FileTask = { number: number; title: string; due_on: string | null; done_at: string | null };
+/** `number`: tarefa de um lead. Sem número é das que não têm lead: de um cartão (`list`) ou solta. */
+type FileTask = { number: number | null; list: string | null; title: string; due_on: string | null; done_at: string | null };
 type Plan = {
   preview: BackupRestorePreview;
   leadItems: { index: number; number: number; lead: Record<string, unknown> }[];
   tasks: FileTask[];
+  /** Cartões que já existem, pelo nome (para não criar outro igual ao repor). */
+  listIds: Map<string, string>;
 };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 const isoDate = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : /^(\d{2})\/(\d{2})\/(\d{4})$/.test(v) ? v.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : null);
 
-/** A folha "Tarefas" da cópia (se existir). */
-async function fileTasks(file: File): Promise<FileTask[] | null> {
+/** A folha "Tarefas" da cópia (se existir). Exportada para o teste do ida-e-volta. */
+export async function readBackupTasks(file: File): Promise<FileTask[] | null> {
   if (!file.name.toLowerCase().endsWith('.xlsx')) return null;
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await file.arrayBuffer());
@@ -32,15 +36,21 @@ async function fileTasks(file: File): Promise<FileTask[] | null> {
   const header = (rows[0] ?? []).map(norm);
   const col = (name: string) => header.indexOf(norm(name));
   const [cNum, cTitle, cDue, cDone] = [col('Nº'), col('Tarefa'), col('Prazo'), col('Feita em')];
+  // A coluna "Lista" só existe nas cópias novas: sem ela, todas as linhas são de leads.
+  const cList = col('Lista');
   if (cNum < 0 || cTitle < 0) return null;
   const out: FileTask[] = [];
   for (const r of rows.slice(1)) {
     const number = Number(r[cNum]);
     const title = (r[cTitle] ?? '').trim();
-    if (!Number.isInteger(number) || number < 1 || !title) continue;
+    if (!title) continue;
+    const ofLead = Number.isInteger(number) && number >= 1;
+    if (!ofLead && cList < 0) continue;
     out.push({
-      number,
-      title: title.slice(0, 300),
+      number: ofLead ? number : null,
+      list: !ofLead && cList >= 0 ? (r[cList] ?? '').trim() || null : null,
+      // O texto de uma tarefa pode ter até 2000 caracteres (antes cortava nos 300).
+      title: title.slice(0, 2000),
       due_on: cDue >= 0 ? isoDate(r[cDue] ?? '') : null,
       done_at: cDone >= 0 && isoDate(r[cDone] ?? '') ? `${isoDate(r[cDone]!)}T12:00:00Z` : null,
     });
@@ -73,7 +83,7 @@ async function plan(ctx: ApiContext, file: File): Promise<Plan> {
     selectAllPages<{ number: number; company_name: string }>((from, to) =>
       ctx.supabase.from('lead_trash').select('number, company_name').eq('workspace_id', ctx.workspaceId).order('number').order('id').range(from, to),
     ),
-    fileTasks(file),
+    readBackupTasks(file),
   ]);
   const inTrash = new Map(trash.map((t) => [t.number, t.company_name]));
   const ok = preview.rows.filter((r) => r.status === 'ok' && r.lead);
@@ -82,19 +92,44 @@ async function plan(ctx: ApiContext, file: File): Promise<Plan> {
 
   // Tarefas em falta: nos leads que existem (sem uma tarefa com o mesmo título) e nos que se vão repor.
   let missingTasks: FileTask[] = [];
-  if (tasks?.length) {
-    const ids = [...new Set(tasks.map((t) => existing.get(t.number)).filter((id): id is string => !!id))];
+  const ofLead = (tasks ?? []).filter((t) => t.number !== null);
+  if (ofLead.length) {
+    const ids = [...new Set(ofLead.map((t) => existing.get(t.number!)).filter((id): id is string => !!id))];
     // Em lotes de leads e página a página: 200 leads dão facilmente mais de mil
     // tarefas e as que ficassem de fora eram repostas outra vez (tarefas repetidas).
     const current = await selectAllInBatches<{ lead_id: string; title: string }>(ids, (batch, from, to) =>
       ctx.supabase.from('lead_tasks').select('lead_id, title').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('id').range(from, to),
     );
     const have = new Set(current.map((t) => `${t.lead_id}|${norm(t.title)}`));
-    missingTasks = tasks.filter((t) => {
-      if (missingNumbers.has(t.number)) return true;
-      const id = existing.get(t.number);
+    missingTasks = ofLead.filter((t) => {
+      if (missingNumbers.has(t.number!)) return true;
+      const id = existing.get(t.number!);
       return !!id && !have.has(`${id}|${norm(t.title)}`);
     });
+  }
+
+  // As tarefas sem lead (cartões e soltas): faltam as que não existem no mesmo cartão.
+  const listIds = new Map<string, string>();
+  const free = (tasks ?? []).filter((t) => t.number === null);
+  if (free.length && (await taskListsReady())) {
+    const [lists, current] = await Promise.all([
+      selectAllPages<{ id: string; title: string }>((from, to) =>
+        ctx.supabase.from('task_lists').select('id, title').eq('workspace_id', ctx.workspaceId).order('id').range(from, to),
+      ),
+      selectAllPages<{ list_id: string | null; title: string }>((from, to) =>
+        ctx.supabase.from('lead_tasks').select('list_id, title').eq('workspace_id', ctx.workspaceId).is('lead_id', null).order('id').range(from, to),
+      ),
+    ]);
+    for (const l of lists) if (!listIds.has(norm(l.title))) listIds.set(norm(l.title), l.id);
+    const have = new Set(current.map((t) => `${t.list_id ?? ''}|${norm(t.title)}`));
+    missingTasks = missingTasks.concat(
+      free.filter((t) => {
+        if (!t.list) return !have.has(`|${norm(t.title)}`);
+        const id = listIds.get(norm(t.list));
+        // Cartão que já não existe: todas as tarefas dele faltam (o cartão volta a ser criado).
+        return !id || !have.has(`${id}|${norm(t.title)}`);
+      }),
+    );
   }
   const companyOf = new Map(ok.filter((r) => r.number !== null).map((r) => [r.number!, String(r.lead!.company_name ?? '')]));
   return {
@@ -106,10 +141,16 @@ async function plan(ctx: ApiContext, file: File): Promise<Plan> {
       without_number: ok.filter((r) => r.number === null).length,
       has_tasks: tasks !== null,
       missing_tasks: missingTasks.length,
-      missing_tasks_sample: missingTasks.slice(0, 20).map((t) => ({ number: t.number, company_name: companyOf.get(t.number) ?? '', title: t.title })),
+      missing_tasks_sample: missingTasks.slice(0, 20).map((t) => ({
+        number: t.number,
+        company_name: t.number !== null ? (companyOf.get(t.number) ?? '') : '',
+        list: t.list,
+        title: t.title,
+      })),
     },
     leadItems: missing.map((r) => ({ index: r.index, number: r.number!, lead: r.lead! })),
     tasks: missingTasks,
+    listIds,
   };
 }
 
@@ -134,10 +175,36 @@ export async function restoreBackup(ctx: ApiContext, file: File): Promise<Backup
   }
   // Os números agora (os leads repostos ficam com o número da cópia, quando estava livre).
   const numbers = await numbersNow(ctx);
-  const rows = p.tasks
-    .map((t) => ({ t, lead_id: numbers.get(t.number) }))
+  const rows: Record<string, unknown>[] = p.tasks
+    .filter((t) => t.number !== null)
+    .map((t) => ({ t, lead_id: numbers.get(t.number!) }))
     .filter((x): x is { t: FileTask; lead_id: string } => !!x.lead_id)
     .map(({ t, lead_id }) => ({ workspace_id: ctx.workspaceId, lead_id, title: t.title, due_on: t.due_on, done_at: t.done_at, created_by: ctx.user.id }));
+
+  // As tarefas sem lead: os cartões que já não existem são criados outra vez.
+  const free = p.tasks.filter((t) => t.number === null);
+  if (free.length) {
+    const toCreate = [...new Set(free.map((t) => t.list).filter((title): title is string => !!title && !p.listIds.has(norm(title))))];
+    if (toCreate.length) {
+      const { data, error } = await ctx.supabase
+        .from('task_lists')
+        .insert(toCreate.map((title) => ({ workspace_id: ctx.workspaceId, title: title.slice(0, 120) })))
+        .select('id, title');
+      if (error) throw fromPostgrest(error);
+      for (const l of (data ?? []) as { id: string; title: string }[]) p.listIds.set(norm(l.title), l.id);
+    }
+    for (const t of free) {
+      rows.push({
+        workspace_id: ctx.workspaceId,
+        lead_id: null,
+        list_id: t.list ? (p.listIds.get(norm(t.list)) ?? null) : null,
+        title: t.title,
+        due_on: t.due_on,
+        done_at: t.done_at,
+        created_by: ctx.user.id,
+      });
+    }
+  }
   let tasksRestored = 0;
   for (let i = 0; i < rows.length; i += 500) {
     const { error, count } = await ctx.supabase.from('lead_tasks').insert(rows.slice(i, i + 500), { count: 'exact' });

@@ -9,8 +9,11 @@ function toExcelDate(iso: string): Date {
 
 /** Uma tarefa na folha "Tarefas" da cópia de segurança (para a poder repor). */
 export interface BackupTask {
-  number: number;
+  /** Nº do lead; vazio nas tarefas que não são de nenhum lead (as dos cartões e as soltas). */
+  number: number | null;
   company_name: string;
+  /** Nome do cartão (lista) das tarefas sem lead; vazio nas soltas. */
+  list: string | null;
   title: string;
   due_on: string | null;
   done_at: string | null;
@@ -18,7 +21,7 @@ export interface BackupTask {
 
 /** Nomes das colunas da folha "Tarefas" (a reposição lê-as por estes nomes). */
 export const BACKUP_TASKS_SHEET = 'Tarefas';
-export const BACKUP_TASK_HEADERS = ['Nº', 'Empresa', 'Tarefa', 'Prazo', 'Feita em'] as const;
+export const BACKUP_TASK_HEADERS = ['Nº', 'Empresa', 'Lista', 'Tarefa', 'Prazo', 'Feita em'] as const;
 
 export async function leadsToXlsx(
   leads: readonly Lead[],
@@ -67,16 +70,24 @@ export async function leadsToXlsx(
     sheet.columns = [
       { header: BACKUP_TASK_HEADERS[0], width: 8 },
       { header: BACKUP_TASK_HEADERS[1], width: 30 },
-      { header: BACKUP_TASK_HEADERS[2], width: 50 },
-      { header: BACKUP_TASK_HEADERS[3], width: 12 },
+      { header: BACKUP_TASK_HEADERS[2], width: 24 },
+      { header: BACKUP_TASK_HEADERS[3], width: 50 },
       { header: BACKUP_TASK_HEADERS[4], width: 12 },
+      { header: BACKUP_TASK_HEADERS[5], width: 12 },
     ];
     sheet.getRow(1).font = { bold: true };
     for (const t of tasks) {
-      sheet.addRow([t.number, t.company_name, t.title, t.due_on ? toExcelDate(t.due_on) : null, t.done_at ? toExcelDate(t.done_at.slice(0, 10)) : null]);
+      sheet.addRow([
+        t.number,
+        t.company_name,
+        t.list,
+        t.title,
+        t.due_on ? toExcelDate(t.due_on) : null,
+        t.done_at ? toExcelDate(t.done_at.slice(0, 10)) : null,
+      ]);
     }
-    sheet.getColumn(4).numFmt = 'dd/mm/yyyy';
     sheet.getColumn(5).numFmt = 'dd/mm/yyyy';
+    sheet.getColumn(6).numFmt = 'dd/mm/yyyy';
   }
 
   return Buffer.from(await workbook.xlsx.writeBuffer());

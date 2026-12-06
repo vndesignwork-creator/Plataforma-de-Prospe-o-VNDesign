@@ -166,7 +166,7 @@ export function BackupRestore() {
                   {preview.missing_tasks_sample.length
                     ? `, por exemplo: ${preview.missing_tasks_sample
                         .slice(0, 5)
-                        .map((t) => `“${t.title}” (#${t.number})`)
+                        .map((t) => `“${t.title}”${t.number !== null ? ` (#${t.number})` : t.list ? ` (${t.list})` : ''}`)
                         .join(', ')}`
                     : ''}
                   .
