@@ -747,6 +747,8 @@ const LEAD_EMBED = 'lead:leads!inner(id, number, company_name, status, archived_
 export async function projectCalendar(ctx: ApiContext, from: string, to: string, options: { followups?: boolean } = {}): Promise<CalendarEvent[]> {
   const ws = ctx.workspaceId;
   const [dues, payments, tasks, followups] = await Promise.all([
+    // Os leads anonimizados (RGPD) ficam fora, como no calendário subscrito (.ics) e
+    // na faturação: já não há nada a fazer com eles e nem a página deles abre.
     ctx.supabase
       .from('lead_projects')
       .select(`lead_id, due_on, ${LEAD_EMBED}`)
@@ -755,21 +757,24 @@ export async function projectCalendar(ctx: ApiContext, from: string, to: string,
       .lte('due_on', to)
       .eq('lead.status', 'cliente')
       .is('lead.project_completed_at', null)
-      .is('lead.archived_at', null),
+      .is('lead.archived_at', null)
+      .is('lead.anonymized_at', null),
     ctx.supabase
       .from('lead_payments')
       .select(`id, description, amount, due_on, paid_on, ${LEAD_EMBED}`)
       .eq('workspace_id', ws)
       .gte('due_on', from)
       .lte('due_on', to)
-      .is('lead.archived_at', null),
+      .is('lead.archived_at', null)
+      .is('lead.anonymized_at', null),
     ctx.supabase
       .from('lead_tasks')
       .select(`id, title, due_on, done_at, ${LEAD_EMBED}`)
       .eq('workspace_id', ws)
       .gte('due_on', from)
       .lte('due_on', to)
-      .is('lead.archived_at', null),
+      .is('lead.archived_at', null)
+      .is('lead.anonymized_at', null),
     // Os mesmos follow-ups do "Hoje" (sem clientes nem "sem interesse").
     options.followups
       ? ctx.supabase

@@ -40,7 +40,7 @@ export interface DigestProjects {
 export async function fetchDigestProjects(client: SupabaseClient, workspaceId: string, today = todayIso()): Promise<DigestProjects> {
   const { data: ws } = await client.from('workspaces').select('settings').eq('id', workspaceId).maybeSingle();
   const features = WorkspaceSettingsSchema.parse(ws?.settings ?? {}).features;
-  const embed = 'lead:leads!inner(id, number, company_name, status, archived_at, project_completed_at)';
+  const embed = 'lead:leads!inner(id, number, company_name, status, archived_at, anonymized_at, project_completed_at)';
   const [dues, payments] = await Promise.all([
     features.projects
       ? client
@@ -52,6 +52,7 @@ export async function fetchDigestProjects(client: SupabaseClient, workspaceId: s
           .eq('lead.status', 'cliente')
           .is('lead.project_completed_at', null)
           .is('lead.archived_at', null)
+          .is('lead.anonymized_at', null)
           .order('due_on', { ascending: true })
       : Promise.resolve({ data: [] }),
     features.payments
@@ -62,6 +63,9 @@ export async function fetchDigestProjects(client: SupabaseClient, workspaceId: s
           .is('paid_on', null)
           .lt('due_on', today)
           .is('lead.archived_at', null)
+          // Como na faturação do Dashboard: o que está por receber de um lead
+          // anonimizado (RGPD) não volta a aparecer no resumo de todos os dias.
+          .is('lead.anonymized_at', null)
           .order('due_on', { ascending: true })
       : Promise.resolve({ data: [] }),
   ]);
