@@ -22,12 +22,14 @@ import {
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
+import { selectAllPages } from '../batch';
 import { systemContext } from '../system-context';
 import { createActivity } from './activities';
 
 const SELECT = 'id, name, enabled, conditions, actions, position, runs, last_run_at, created_at, updated_at';
 const LEAD_FIELDS = 'id, number, company_name, website, email, phone, status, sector_id, city, channel, tags, status_changed_at, assigned_to';
 const NOT_FOUND = 'Regra não encontrada';
+/** Quantos leads as regras olham de cada vez (os mais recentes primeiro). */
 const MAX_LEADS = 5000;
 type Candidate = RuleLead & { id: string; number: number; company_name: string; assigned_to: string | null };
 
@@ -82,17 +84,23 @@ export async function deleteRule(ctx: ApiContext, id: string): Promise<void> {
 async function candidates(ctx: ApiContext, ids?: string[]): Promise<Candidate[]> {
   // As regras são do funil: os projetos próprios não levam etiquetas, mudanças de
   // fase nem tarefas automáticas só porque estão guardados como clientes.
-  let query = ctx.supabase
-    .from('leads')
-    .select(LEAD_FIELDS)
-    .eq('workspace_id', ctx.workspaceId)
-    .eq('internal', false)
-    .is('archived_at', null)
-    .is('anonymized_at', null);
-  if (ids) query = query.in('id', ids);
-  const { data, error } = await query.order('created_at', { ascending: false }).limit(MAX_LEADS);
-  if (error) throw fromPostgrest(error);
-  return (data ?? []) as unknown as Candidate[];
+  const base = () => {
+    const query = ctx.supabase
+      .from('leads')
+      .select(LEAD_FIELDS)
+      .eq('workspace_id', ctx.workspaceId)
+      .eq('internal', false)
+      .is('archived_at', null)
+      .is('anonymized_at', null);
+    return ids ? query.in('id', ids) : query;
+  };
+  // Página a página: o PostgREST devolve no máximo 1000 linhas por pedido e o
+  // `.limit(5000)` não as aumenta — as regras só olhavam para os 1000 leads mais
+  // recentes e os mais antigos nunca eram apanhados (nem contados no "ver quantos").
+  return selectAllPages<Candidate>(
+    (from, to) => base().order('created_at', { ascending: false }).order('id').range(from, to),
+    MAX_LEADS,
+  );
 }
 
 /** Quantos leads cumprem agora as condições (e alguns exemplos), sem fazer nada. */
