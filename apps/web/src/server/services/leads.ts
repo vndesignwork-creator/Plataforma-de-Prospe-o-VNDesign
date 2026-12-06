@@ -347,6 +347,35 @@ export async function updateLead(ctx: ApiContext, id: string, patch: LeadUpdate)
   return (await runRulesForLead(ctx, id)) ? getLead(ctx, id) : updated;
 }
 
+/** Estados de onde um pedido do próprio lead (formulário do site, análise grátis) o traz de volta. */
+const INBOUND_REVIVE_FROM: LeadStatus[] = ['identificado', 'contactado', 'sem_interesse'];
+
+/**
+ * Chegou um pedido de um lead que já existe (formulário do site, análise grátis):
+ * é interesse novo, por isso a próxima ação passa a ser hoje e o lead volta ao
+ * pipeline. Sem isto, um lead arquivado (o cron arquiva os "Sem interesse" mais
+ * antigos) ou marcado como "Sem interesse" ficava com a próxima ação para hoje
+ * mas fora da lista de Leads e fora do "Hoje": se o aviso no telemóvel passasse
+ * ao lado, o pedido perdia-se. Quem já está em "Proposta enviada" ou é cliente
+ * fica no mesmo estado.
+ */
+export async function reviveInboundLead(ctx: ApiContext, leadId: string, nextActionText: string): Promise<void> {
+  const lead = await getLead(ctx, leadId);
+  await updateLead(ctx, leadId, {
+    next_action_on: todayIso(),
+    next_action_text: nextActionText,
+    ...(INBOUND_REVIVE_FROM.includes(lead.status) ? { status: 'respondeu' as const } : {}),
+  });
+  if (lead.archived_at || lead.lost_reason || lead.retry_on) {
+    const { error } = await ctx.supabase
+      .from('leads')
+      .update({ archived_at: null, lost_reason: null, retry_on: null })
+      .eq('workspace_id', ctx.workspaceId)
+      .eq('id', leadId);
+    if (error) throw fromPostgrest(error);
+  }
+}
+
 export async function deleteLead(
   ctx: ApiContext,
   id: string,

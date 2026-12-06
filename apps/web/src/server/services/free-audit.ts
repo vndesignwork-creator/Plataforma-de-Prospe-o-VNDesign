@@ -43,7 +43,7 @@ import { systemContext } from '../system-context';
 import { createActivity } from './activities';
 import { runLeadAudit } from './audits';
 import { sendLeadEmail } from './lead-email';
-import { createLead, updateLead } from './leads';
+import { createLead, reviveInboundLead } from './leads';
 import { alertUser } from './push';
 import { loadServiceCatalog } from './service-catalog';
 import { getSettings, getSignature } from './workspace';
@@ -215,7 +215,7 @@ export async function submitFreeAudit(token: string, fields: Record<string, unkn
     if (existing) {
       leadId = existing.id;
       created = false;
-      await updateLead(ctx, leadId, { next_action_on: todayIso(), next_action_text: NEXT_ACTION });
+      await reviveInboundLead(ctx, leadId, NEXT_ACTION);
     } else {
       const lead = LeadCreateSchema.parse({
         company_name: company,

@@ -11,7 +11,7 @@ import { ApiError, fromPostgrest } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
 import { systemContext } from '../system-context';
 import { createActivity } from './activities';
-import { createLead, updateLead } from './leads';
+import { createLead, reviveInboundLead } from './leads';
 import { alertUser } from './push';
 import { createTask } from './tasks';
 import { getSettings } from './workspace';
@@ -96,7 +96,7 @@ export async function submitSiteForm(token: string, fields: Record<string, strin
     if (existing) {
       leadId = (existing as { id: string }).id;
       created = false;
-      await updateLead(ctx, leadId, { next_action_on: todayIso(), next_action_text: 'Responder ao pedido do site' });
+      await reviveInboundLead(ctx, leadId, 'Responder ao pedido do site');
       // As redes sociais escritas agora juntam-se às que o lead já tem (sem repetir).
       if (social.length) {
         await ctx.supabase
