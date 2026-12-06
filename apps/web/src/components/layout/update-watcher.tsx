@@ -12,7 +12,9 @@ const WHILE_UPDATING_MS = 10_000;
 
 /**
  * Faixa no topo do ecrã (as notificações aparecem em baixo):
- *  - "A plataforma está a ser atualizada" enquanto o servidor não responde (publicação em curso);
+ *  - "Sem ligação à plataforma" enquanto o servidor não responde: pode ser uma publicação
+ *    em curso ou a rede do computador (o browser diz que há ligação logo a seguir a
+ *    acordar, antes de o Wi-Fi ligar), por isso o aviso fala das duas;
  *  - "Há uma versão nova" quando a versão publicada já não é a deste separador (botão Atualizar).
  * Verifica de 5 em 5 minutos, ao voltar ao separador e quando um pedido à API falha.
  */
@@ -92,8 +94,11 @@ export function UpdateWatcher() {
         <>
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-text" aria-hidden />
           <p className="min-w-0 flex-1">
-            <span className="font-medium">A plataforma está a ser atualizada.</span>{' '}
-            <span className="text-muted">Espera uns segundos antes de gravar alterações — este aviso desaparece quando terminar.</span>
+            <span className="font-medium">Sem ligação à plataforma.</span>{' '}
+            <span className="text-muted">
+              Pode ser a tua internet ou uma versão nova a ser publicada. Espera uns segundos antes de gravar alterações — este aviso desaparece
+              sozinho.
+            </span>
           </p>
         </>
       ) : (
