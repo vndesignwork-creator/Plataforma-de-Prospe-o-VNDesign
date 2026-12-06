@@ -179,6 +179,7 @@ import {
   PlanBSchema,
   CompetitorSiteSchema,
   LeadAccessHandoverSchema,
+  LeadAccessReorderSchema,
   LeadAccessUpsertSchema,
   LeadAccessSchema,
   BrandKitUpdateSchema,
@@ -2254,6 +2255,15 @@ export function getOpenApiDocument() {
           requestParams: { path: leadId },
           requestBody: body(CompetitorCompareSchema),
           responses: { '200': ok(data(z.array(CompetitorSiteSchema))), ...withNotFound },
+        }),
+      },
+      '/leads/{id}/accesses/reorder': {
+        post: op({
+          tags: ['Projetos'],
+          summary: 'Nova ordem dos acessos (arrastar na ficha)',
+          requestParams: { path: leadId },
+          requestBody: body(LeadAccessReorderSchema),
+          responses: { '200': ok(data(z.array(LeadAccessSchema))), ...withNotFound },
         }),
       },
       '/leads/{id}/accesses/handover': {

@@ -73,9 +73,21 @@ export const LeadAccessSchema = z
     vault_ref: z.string().nullable(),
     secret_changed_at: z.string().nullable().meta({ description: 'Quando a palavra-passe foi escrita ou trocada' }),
     handed_over_at: z.string().nullable().meta({ description: 'Quando os acessos foram entregues ao cliente' }),
+    position: z.number().optional().meta({ description: 'Ordem escolhida à mão (menor = mais acima)' }),
     updated_at: z.string(),
   })
   .meta({ id: 'LeadAccess' });
+
+export const LeadAccessReorderSchema = z
+  .object({
+    ids: z
+      .array(z.uuid())
+      .min(1)
+      .max(200)
+      .refine((ids) => new Set(ids).size === ids.length, { error: 'Acessos repetidos.' })
+      .meta({ description: 'Ids dos acessos pela nova ordem' }),
+  })
+  .meta({ id: 'LeadAccessReorder' });
 export type LeadAccess = z.infer<typeof LeadAccessSchema>;
 
 /** A partir de um ano, a palavra-passe de um acesso já devia ter sido trocada. */

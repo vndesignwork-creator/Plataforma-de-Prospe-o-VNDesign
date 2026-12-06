@@ -138,9 +138,20 @@ export async function brandFileUrl(ctx: ApiContext, leadId: string, index: numbe
 // Acessos (domínio, alojamento, redes…)
 // -----------------------------------------------------------------------------
 
-const ACCESS_SELECT =
+const ACCESS_FIELDS =
   'id, lead_id, label, url, username, secret_ciphertext, notes, shared, vault_ref, secret_changed_at, handed_over_at, updated_at';
-type AccessRow = Omit<LeadAccess, 'has_secret'> & { lead_id: string; secret_ciphertext: string | null };
+
+// Ordem escolhida à mão: depois da migração 20261205170000. Sem ela, a lista
+// fica como estava (por ordem alfabética) e arrastar não faz nada.
+let hasPosition: { value: boolean; at: number } | null = null;
+export async function accessOrderReady(): Promise<boolean> {
+  if (hasPosition && (hasPosition.value || Date.now() - hasPosition.at < 60_000)) return hasPosition.value;
+  const { error } = await createSupabaseAdminClient().from('lead_accesses').select('position').limit(0);
+  hasPosition = { value: !error, at: Date.now() };
+  return !error;
+}
+const accessSelect = async () => `${ACCESS_FIELDS}${(await accessOrderReady()) ? ', position' : ''}`;
+type AccessRow = Omit<LeadAccess, 'has_secret'> & { lead_id: string; secret_ciphertext: string | null; position?: number };
 const toAccess = (row: AccessRow): LeadAccess => ({
   id: row.id,
   label: row.label,
@@ -152,15 +163,49 @@ const toAccess = (row: AccessRow): LeadAccess => ({
   vault_ref: row.vault_ref,
   secret_changed_at: row.secret_changed_at,
   handed_over_at: row.handed_over_at,
+  ...(row.position === undefined ? {} : { position: row.position }),
   updated_at: row.updated_at,
 });
 
 export async function listAccessesFor(ctx: ApiContext, mainId: string, onlyShared = false): Promise<LeadAccess[]> {
-  let query = ctx.supabase.from('lead_accesses').select(ACCESS_SELECT).eq('workspace_id', ctx.workspaceId).eq('lead_id', mainId).order('label');
+  const ordered = await accessOrderReady();
+  let query = ctx.supabase.from('lead_accesses').select(await accessSelect()).eq('workspace_id', ctx.workspaceId).eq('lead_id', mainId);
+  // A ordem escolhida à mão; sem ela (ou em caso de empate), por nome.
+  query = ordered ? query.order('position').order('label') : query.order('label');
   if (onlyShared) query = query.eq('shared', true);
   const { data, error } = await query;
   if (error) throw fromPostgrest(error);
-  return ((data ?? []) as AccessRow[]).map(toAccess);
+  return ((data ?? []) as unknown as AccessRow[]).map(toAccess);
+}
+
+/** O lugar de um acesso novo: no fim da lista. */
+async function nextAccessPosition(ctx: ApiContext, mainId: string): Promise<number | null> {
+  if (!(await accessOrderReady())) return null;
+  const { data } = await ctx.supabase
+    .from('lead_accesses')
+    .select('position')
+    .eq('workspace_id', ctx.workspaceId)
+    .eq('lead_id', mainId)
+    .order('position', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return ((data as { position: number } | null)?.position ?? 0) + 1;
+}
+
+/** Nova ordem dos acessos do cliente (arrastar na ficha). */
+export async function reorderAccesses(ctx: ApiContext, leadId: string, ids: string[]): Promise<LeadAccess[]> {
+  const mainId = await mainClientId(ctx, leadId);
+  if (!(await accessOrderReady())) {
+    throw new ApiError(503, 'Ainda não disponível', 'A base de dados ainda não foi atualizada para a ordem dos acessos (npx supabase db push).');
+  }
+  const current = await listAccessesFor(ctx, mainId);
+  const known = new Set(current.map((a) => a.id));
+  if (ids.some((id) => !known.has(id))) throw new ApiError(400, 'Pedido inválido', 'Há acessos que não pertencem a este cliente.');
+  const results = await Promise.all(
+    ids.map((id, i) => ctx.supabase.from('lead_accesses').update({ position: i + 1 }).eq('workspace_id', ctx.workspaceId).eq('id', id)),
+  );
+  for (const r of results) if (r.error) throw fromPostgrest(r.error);
+  return listAccessesFor(ctx, mainId);
 }
 
 export async function listAccesses(ctx: ApiContext, leadId: string): Promise<LeadAccess[]> {
@@ -170,6 +215,7 @@ export async function listAccesses(ctx: ApiContext, leadId: string): Promise<Lea
 export async function createAccess(ctx: ApiContext, leadId: string, input: LeadAccessUpsert): Promise<LeadAccess> {
   const mainId = await mainClientId(ctx, leadId);
   const { secret, ...rest } = input;
+  const position = await nextAccessPosition(ctx, mainId);
   const { data, error } = await ctx.supabase
     .from('lead_accesses')
     .insert({
@@ -179,18 +225,20 @@ export async function createAccess(ctx: ApiContext, leadId: string, input: LeadA
       secret_ciphertext: secret ? sealSecret(secret) : null,
       // Para avisar quando a palavra-passe já tem um ano.
       secret_changed_at: secret ? new Date().toISOString() : null,
+      // Um acesso novo fica no fim da lista (não salta para o meio).
+      ...(position === null ? {} : { position }),
     })
-    .select(ACCESS_SELECT)
+    .select(await accessSelect())
     .single();
   if (error) throw fromPostgrest(error);
-  return toAccess(data as AccessRow);
+  return toAccess(data as unknown as AccessRow);
 }
 
 async function getAccessRow(ctx: ApiContext, id: string): Promise<AccessRow> {
-  const { data, error } = await ctx.supabase.from('lead_accesses').select(ACCESS_SELECT).eq('workspace_id', ctx.workspaceId).eq('id', id).maybeSingle();
+  const { data, error } = await ctx.supabase.from('lead_accesses').select(await accessSelect()).eq('workspace_id', ctx.workspaceId).eq('id', id).maybeSingle();
   if (error) throw fromPostgrest(error);
   if (!data) throw new ApiError(404, 'Acesso não encontrado');
-  return data as AccessRow;
+  return data as unknown as AccessRow;
 }
 
 export async function updateAccess(ctx: ApiContext, id: string, input: LeadAccessUpsert): Promise<LeadAccess> {
@@ -205,9 +253,9 @@ export async function updateAccess(ctx: ApiContext, id: string, input: LeadAcces
     patch.secret_ciphertext = sealSecret(secret);
     patch.secret_changed_at = new Date().toISOString();
   }
-  const { data, error } = await ctx.supabase.from('lead_accesses').update(patch).eq('workspace_id', ctx.workspaceId).eq('id', id).select(ACCESS_SELECT).single();
+  const { data, error } = await ctx.supabase.from('lead_accesses').update(patch).eq('workspace_id', ctx.workspaceId).eq('id', id).select(await accessSelect()).single();
   if (error) throw fromPostgrest(error);
-  return toAccess(data as AccessRow);
+  return toAccess(data as unknown as AccessRow);
 }
 
 export async function deleteAccess(ctx: ApiContext, id: string): Promise<void> {
@@ -237,9 +285,9 @@ export async function handOverAccesses(ctx: ApiContext, leadId: string, input: L
     .eq('workspace_id', ctx.workspaceId)
     .eq('lead_id', mainId)
     .in('id', input.ids)
-    .select(ACCESS_SELECT);
+    .select(await accessSelect());
   if (error) throw fromPostgrest(error);
-  const rows = (data ?? []) as AccessRow[];
+  const rows = (data ?? []) as unknown as AccessRow[];
   if (!rows.length) throw new ApiError(404, 'Acesso não encontrado');
   const { error: logError } = await ctx.supabase.from('lead_activities').insert({
     workspace_id: ctx.workspaceId,

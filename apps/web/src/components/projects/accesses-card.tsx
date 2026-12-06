@@ -6,9 +6,23 @@
  * servidor, só se mostram a pedido (e escondem-se sozinhas), e cada vez que se
  * vê uma fica registado em Definições → Registo.
  */
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { useQueryClient } from '@tanstack/react-query';
 import { accessIsStale, accessSecretAge, formatDate, type Lead, type LeadAccess } from '@vndesign/core';
-import { Copy, CopyPlus, ExternalLink, Eye, EyeOff, KeyRound, MoreVertical, PackageCheck, Pencil, Plus, ShieldAlert, Trash2, Users, Wand2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Copy, CopyPlus, ExternalLink, Eye, EyeOff, GripVertical, KeyRound, MoreVertical, PackageCheck, Pencil, Plus, ShieldAlert, Trash2, Users, Wand2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { CollapseButton, useCollapsed } from '@/components/ui/collapse';
 import { Button } from '@/components/ui/button';
@@ -20,7 +34,9 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { ApiClientError, api, errorMessage } from '@/lib/api-client';
 import { confirmar } from '@/components/ui/confirm';
-import { useAccessAction, useAccessHandover, useAccesses } from '@/lib/queries';
+import { useAccessAction, useAccessHandover, useAccesses, useReorderAccesses } from '@/lib/queries';
+import { verticalOnly } from '@/lib/dnd';
+import { cn } from '@/lib/utils';
 
 async function copy(text: string, what: string) {
   try {
@@ -33,6 +49,36 @@ async function copy(text: string, what: string) {
 
 /** A palavra-passe à vista esconde-se sozinha ao fim deste tempo. */
 const HIDE_AFTER_MS = 30_000;
+
+/**
+ * Uma linha da lista de acessos, que se pode arrastar pela pega (só pela pega:
+ * assim continua a dar para carregar nos botões e copiar o texto).
+ */
+function AccessRow({ id, label, sortable, children }: { id: string; label: string; sortable: boolean; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: !sortable });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 py-2', isDragging && 'relative z-10 bg-surface-2 opacity-80 shadow-card')}
+    >
+      {sortable ? (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-roledescription="acesso arrastável"
+          aria-label={`Mover o acesso: ${label}`}
+          className="-my-0.5 shrink-0 cursor-grab touch-none rounded p-1 text-muted hover:bg-surface-3 hover:text-fg"
+        >
+          <GripVertical className="h-4 w-4" aria-hidden />
+        </button>
+      ) : null}
+      {children}
+    </li>
+  );
+}
 
 /** Palavra-passe com botão "Gerar" (o Field passa o id e o ARIA ao campo). */
 function SecretInput({
@@ -150,6 +196,39 @@ export function AccessesCard({ lead, internal }: { lead: Lead; /** Projeto próp
 
   const [unlocking, setUnlocking] = useState<{ access: LeadAccess; then?: 'copy' } | null>(null);
 
+  // Arrastar para mudar a ordem (a ordem fica guardada e é a mesma em todos os projetos do cliente).
+  const qc = useQueryClient();
+  const reorder = useReorderAccesses(lead.id);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const labelOf = (id: string | number) => accesses?.find((a) => a.id === id)?.label ?? 'acesso';
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `A mover o acesso "${labelOf(active.id)}".`,
+    onDragOver: ({ active, over }) =>
+      over ? `"${labelOf(active.id)}" na posição ${(accesses ?? []).findIndex((a) => a.id === over.id) + 1} de ${accesses?.length ?? 0}.` : '',
+    onDragEnd: ({ active, over }) =>
+      over ? `"${labelOf(active.id)}" largado na posição ${(accesses ?? []).findIndex((a) => a.id === over.id) + 1}.` : 'Movimento cancelado.',
+    onDragCancel: () => 'Movimento cancelado.',
+  };
+
+  async function onDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id || !accesses) return;
+    const from = accesses.findIndex((a) => a.id === active.id);
+    const to = accesses.findIndex((a) => a.id === over.id);
+    if (from < 0 || to < 0) return;
+    const ordered = arrayMove(accesses, from, to);
+    // Vê-se logo na nova ordem; se a gravação falhar, a lista volta ao que estava.
+    qc.setQueryData<LeadAccess[]>(['accesses', lead.id], ordered);
+    try {
+      await reorder.mutateAsync(ordered.map((a) => a.id));
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+
   async function reveal(a: LeadAccess, then?: 'copy') {
     try {
       const secret = shown[a.id] ?? (await api<{ data: { secret: string | null } }>(`/accesses/${a.id}/secret`)).data.secret;
@@ -216,9 +295,22 @@ export function AccessesCard({ lead, internal }: { lead: Lead; /** Projeto próp
           {accesses.length} acesso{accesses.length === 1 ? '' : 's'} guardado{accesses.length === 1 ? '' : 's'}.
         </p>
       ) : accesses?.length ? (
+        <DndContext
+          sensors={sensors}
+          modifiers={[verticalOnly]}
+          collisionDetection={closestCenter}
+          onDragEnd={(e) => void onDragEnd(e)}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: {
+              draggable: 'Para mudar a ordem, carrega em Espaço, usa as setas para cima e para baixo e Espaço para largar. Esc cancela.',
+            },
+          }}
+        >
+        <SortableContext items={accesses.map((a) => a.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-col divide-y divide-border text-sm" aria-label={internal ? 'Acessos' : 'Acessos do cliente'}>
           {accesses.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <AccessRow key={a.id} id={a.id} label={a.label} sortable={accesses.length > 1 && !lead.anonymized_at}>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 font-medium">
                   {a.url ? (
@@ -320,9 +412,11 @@ export function AccessesCard({ lead, internal }: { lead: Lead; /** Projeto próp
                   </DropdownItem>
                 </DropdownContent>
               </DropdownRoot>
-            </li>
+            </AccessRow>
           ))}
         </ul>
+        </SortableContext>
+        </DndContext>
       ) : (
         <p className="text-sm text-muted">Ainda não há acessos guardados.</p>
       )}

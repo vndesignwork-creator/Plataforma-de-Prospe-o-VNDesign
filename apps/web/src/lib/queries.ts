@@ -1789,6 +1789,15 @@ export function useAccesses(leadId: string, enabled = true) {
   });
 }
 
+/** Nova ordem dos acessos (arrastar): mostra-se logo e grava-se a seguir. */
+export function useReorderAccesses(leadId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api<{ data: LeadAccess[] }>(`/leads/${leadId}/accesses/reorder`, { method: 'POST', body: { ids } }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['accesses', leadId] }),
+  });
+}
+
 export function useAccessAction(leadId: string) {
   const qc = useQueryClient();
   return useMutation({
