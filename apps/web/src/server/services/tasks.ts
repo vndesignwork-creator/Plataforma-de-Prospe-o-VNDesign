@@ -252,7 +252,7 @@ export async function updateTask(ctx: ApiContext, id: string, patch: LeadTaskUpd
     const current = unwrap(
       await ctx.supabase
         .from('lead_tasks')
-        .select(extras ? REPEAT_SOURCE_FIELDS : 'done_at, due_on')
+        .select(extras ? await repeatSourceFields() : 'done_at, due_on')
         .eq('workspace_id', ctx.workspaceId)
         .eq('id', id)
         .maybeSingle(),
@@ -331,6 +331,9 @@ const extrasNotReady = () =>
   new ApiError(503, 'Ainda não disponível', 'A base de dados ainda não foi atualizada para as tarefas que se repetem (npx supabase db push).');
 
 const REPEAT_SOURCE_FIELDS = 'done_at, due_on, repeat, next_task_id, lead_id, list_id, title, assigned_to, remind_at, position';
+// O `internal` também vem: senão a próxima vez de um lembrete teu que se repete
+// ("Enviar o ponto de situação do mês") nascia à vista na página do cliente.
+const repeatSourceFields = async () => `${REPEAT_SOURCE_FIELDS}${(await taskInternalReady()) ? ', internal' : ''}`;
 type RepeatSource = {
   done_at: string | null;
   due_on: string | null;
@@ -342,6 +345,7 @@ type RepeatSource = {
   assigned_to?: string | null;
   remind_at?: string | null;
   position?: number;
+  internal?: boolean;
 };
 
 /** Cria a próxima vez de uma tarefa que se repete (no lugar dela, com a data seguinte). */
@@ -363,6 +367,7 @@ async function spawnRepeat(ctx: ApiContext, task: LeadTask, source: RepeatSource
       assigned_to: task.assigned_to ?? null,
       repeat: source.repeat,
       position: task.position,
+      ...(source.internal ? { internal: true } : {}),
     })
     .select('id')
     .single();
