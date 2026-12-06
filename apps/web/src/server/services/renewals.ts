@@ -119,8 +119,8 @@ export async function recurringSummary(ctx: ApiContext): Promise<RecurringSummar
   const ids = [...new Set(rows.map((r) => r.lead_id))];
   // Em lotes: com muitas renovações, a lista de ids num só `.in(...)` dá um URL que
   // o PostgREST recusa (414) e a página da receita recorrente deixava de abrir.
-  const leads = await selectInBatches<{ id: string; number: number; company_name: string; anonymized_at: string | null }>(ids, (batch) =>
-    ctx.supabase.from('leads').select('id, number, company_name, anonymized_at').eq('workspace_id', ctx.workspaceId).in('id', batch),
+  const leads = await selectInBatches<{ id: string; number: number; company_name: string; anonymized_at: string | null; client_of: string | null }>(ids, (batch) =>
+    ctx.supabase.from('leads').select('id, number, company_name, anonymized_at, client_of').eq('workspace_id', ctx.workspaceId).in('id', batch),
   );
   const byId = new Map(leads.map((l) => [l.id, l]));
   // As renovações dos projetos próprios (domínio e alojamento meus) são custos, não receita.
@@ -142,7 +142,8 @@ export async function recurringSummary(ctx: ApiContext): Promise<RecurringSummar
     monthly: round(monthly),
     yearly: round(monthly * 12),
     active: live.length,
-    clients: new Set(live.map((r) => r.lead_id)).size,
+    // Um cliente que voltou tem vários projetos: contam como um só cliente.
+    clients: new Set(live.map((r) => byId.get(r.lead_id)!.client_of ?? r.lead_id)).size,
     by_kind: [...kinds].map(([kind, v]) => ({ kind, monthly: round(v.monthly), count: v.count })).sort((a, b) => b.monthly - a.monthly),
     upcoming: live
       .filter((r) => r.next_due_on <= until)

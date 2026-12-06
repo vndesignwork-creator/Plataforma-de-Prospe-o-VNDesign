@@ -55,8 +55,12 @@ export async function listClients(ctx: ApiContext): Promise<Client[]> {
       ctx.supabase.from('lead_payments').select('lead_id, amount, due_on, paid_on').eq('workspace_id', ws).in('lead_id', batch).order('id').range(from, to),
     ),
     projectValues(ctx, leads.filter((l) => clientOf.has(l.id))),
+    // De todos os projetos do cliente, não só do registo principal: uma renovação
+    // acrescentada no segundo projeto de um cliente que voltou ficava de fora do
+    // separador Clientes (mas contava na Receita recorrente — os dois diziam coisas
+    // diferentes).
     Promise.all(
-      batches(mainIds).map((batch) =>
+      batches(ids).map((batch) =>
         ctx.supabase
           .from('client_renewals')
           .select('lead_id, amount, period, next_due_on')
@@ -96,7 +100,7 @@ export async function listClients(ctx: ApiContext): Promise<Client[]> {
     const pays = payments
       .filter((p) => ownIds.includes(p.lead_id))
       .map((p) => ({ amount: Number(p.amount), due_on: p.due_on, paid_on: p.paid_on }));
-    const mine = renewals.filter((r) => r.lead_id === lead.id);
+    const mine = renewals.filter((r) => clientOf.get(r.lead_id) === lead.id);
     const kit = kits.find((k) => k.lead_id === lead.id);
     return {
       lead,
