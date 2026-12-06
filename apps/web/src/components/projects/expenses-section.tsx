@@ -4,7 +4,7 @@
  * Despesas do projeto (alojamento, plugins, fotos, impressão…): o lucro real
  * (valor − despesas) e quanto ganhas por hora depois das despesas.
  */
-import { formatCurrency, formatDate, todayIso, type Lead } from '@vndesign/core';
+import { formatCurrency, formatDate, parseEuroAmount, todayIso, type Lead } from '@vndesign/core';
 import { Plus, Receipt, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -34,7 +34,7 @@ export function ExpensesSection({ lead }: { lead: Lead }) {
     setErrors({});
     try {
       await action.mutateAsync({
-        body: { description: form.description, amount: Number(form.amount.replace(/\s|€/g, '').replace(',', '.')), spent_on: form.spent_on || undefined },
+        body: { description: form.description, amount: parseEuroAmount(form.amount) ?? Number.NaN, spent_on: form.spent_on || undefined },
       });
       setForm({ description: '', amount: '', spent_on: todayIso() });
       toast.success('Despesa registada.');

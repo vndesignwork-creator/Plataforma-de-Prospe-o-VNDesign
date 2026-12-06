@@ -15,6 +15,7 @@ import {
   PROSPECTING_GOALS,
   formatGoalValue,
   goalPace,
+  parseEuroAmount,
   perWorkdayLeft,
   todayIso,
   type GoalMetric,
@@ -116,12 +117,11 @@ export function GoalsDialog({ goals, onClose }: { goals: MonthlyGoals; onClose: 
     const next: MonthlyGoals = {};
     const errs: Partial<Record<GoalMetric, string>> = {};
     for (const m of GOAL_METRICS) {
-      const raw = values[m].replace(/\s|€/g, '').replace(',', '.');
-      if (!raw) {
+      if (!values[m].trim()) {
         next[m] = null;
         continue;
       }
-      const n = Number(raw);
+      const n = parseEuroAmount(values[m]) ?? Number.NaN;
       if (!Number.isInteger(n) || n < 1) errs[m] = 'Um número inteiro maior que 0 (vazio = sem meta).';
       else next[m] = n;
     }

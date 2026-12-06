@@ -5,7 +5,7 @@
  * software, seguros…). Não é de nenhum projeto, mas sai do bolso: entra no
  * relatório para a contabilidade e no lucro do mês.
  */
-import { fixedCostPeriod, fixedCostsTotal, formatCurrency, todayIso, type FixedCost } from '@vndesign/core';
+import { fixedCostPeriod, fixedCostsTotal, formatCurrency, parseEuroAmount, todayIso, type FixedCost } from '@vndesign/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -48,7 +48,7 @@ export function FixedCostsSettings() {
     mutationFn: (values: FormValues) => {
       const body = {
         description: values.description,
-        amount: Number(values.amount.replace(/\s|€/g, '').replace(',', '.')),
+        amount: parseEuroAmount(values.amount) ?? Number.NaN,
         starts_on: values.starts_on,
         ends_on: values.ends_on || null,
         note: values.note || null,

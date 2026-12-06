@@ -14,6 +14,7 @@ import {
   daysUntil,
   formatCurrency,
   formatDate,
+  parseEuroAmount,
   renewalEmail,
   renewalMonthly,
   renewalPrice,
@@ -77,7 +78,7 @@ function RenewalForm({ lead, renewal, onDone }: { lead: Lead; renewal?: Renewal;
     try {
       await save.mutateAsync({
         id: renewal?.id,
-        body: { ...form, amount: Number(form.amount.replace(/\s|€/g, '').replace(',', '.') || 0) },
+        body: { ...form, amount: parseEuroAmount(form.amount) ?? 0 },
       });
       toast.success(renewal ? 'Renovação atualizada.' : 'Renovação acrescentada.');
       onDone();

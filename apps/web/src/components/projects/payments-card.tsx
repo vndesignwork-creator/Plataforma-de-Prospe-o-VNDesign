@@ -5,7 +5,7 @@
  * marcar como pago com um toque, acrescentar e apagar. Totais: recebido, em
  * falta e em atraso.
  */
-import { PAYMENT_PLANS, formatCurrency, formatDate, summarizePayments, todayIso, type Lead, type LeadPayment } from '@vndesign/core';
+import { PAYMENT_PLANS, formatCurrency, formatDate, parseEuroAmount, summarizePayments, todayIso, type Lead, type LeadPayment } from '@vndesign/core';
 import { Plus, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -35,7 +35,7 @@ function PaymentDialog({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       await save.mutateAsync({
         body: {
           description: form.description,
-          amount: Number(form.amount.replace(',', '.')),
+          amount: parseEuroAmount(form.amount) ?? Number.NaN,
           due_on: form.due_on || null,
           paid_on: form.paid ? todayIso() : null,
           method: form.method || null,
@@ -216,7 +216,7 @@ export function PlanForm({ lead, onDone, className = 'p-4' }: { lead: Lead; onDo
   const [firstDue, setFirstDue] = useState(todayIso());
 
   async function create() {
-    const value = Number(total.replace(/\s|€/g, '').replace(',', '.'));
+    const value = parseEuroAmount(total) ?? 0;
     if (!value || value <= 0) {
       toast.error('Indica o valor total do projeto.');
       return;
