@@ -121,12 +121,30 @@ export async function sharedClientRequests(token: string): Promise<SharedClientR
 
 const safeName = (name: string) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80) || 'ficheiro';
 
+/**
+ * A nota nova junta-se à que o cliente já tinha escrito: ao "Enviar mais" o
+ * campo vem vazio e, antes, enviar só um ficheiro apagava o que ele escrevera
+ * antes. Até 2000 caracteres (o limite da coluna): se passar, sai o início (o
+ * mais antigo), nunca o que acabou de escrever.
+ */
+export function mergeClientNote(previous: string | null, note: string | null): string | null {
+  const before = (previous ?? '').trim();
+  if (!note) return before || null;
+  return (before ? `${before}\n\n${note}` : note).slice(-2000);
+}
+
 /** O cliente envia: uma nota e/ou ficheiros. O pedido passa a "Enviado" e quem trabalha no projeto recebe um aviso. */
 export async function clientSendRequest(token: string, id: string, form: FormData): Promise<SharedClientRequest> {
   const project = await projectByToken(token);
   if (!project) throw new ApiError(404, 'Projeto não encontrado');
   const admin = createSupabaseAdminClient();
-  const { data: row } = await admin.from('client_requests').select('id, title, files, status').eq('workspace_id', project.ws).eq('lead_id', project.leadId).eq('id', id).maybeSingle();
+  const { data: row } = await admin
+    .from('client_requests')
+    .select('id, title, files, status, client_note')
+    .eq('workspace_id', project.ws)
+    .eq('lead_id', project.leadId)
+    .eq('id', id)
+    .maybeSingle();
   if (!row) throw new ApiError(404, NOT_FOUND);
   const note = String(form.get('note') ?? '').trim().slice(0, 2000) || null;
   const uploads = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
@@ -144,7 +162,12 @@ export async function clientSendRequest(token: string, id: string, form: FormDat
   }
   const { data: saved, error } = await admin
     .from('client_requests')
-    .update({ status: row.status === 'done' ? 'done' : 'sent', sent_at: new Date().toISOString(), client_note: note, files: [...current, ...added] })
+    .update({
+      status: row.status === 'done' ? 'done' : 'sent',
+      sent_at: new Date().toISOString(),
+      client_note: mergeClientNote(row.client_note as string | null, note),
+      files: [...current, ...added],
+    })
     .eq('id', id)
     .select('id, title, note, status, client_note, files, sent_at')
     .single();
