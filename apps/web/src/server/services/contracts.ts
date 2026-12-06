@@ -92,6 +92,9 @@ export async function createContract(ctx: ApiContext, leadId: string, proposalId
     clauses: contractClausesFor(settings.contract, lead.services).clauses,
   });
 
+  // O número é dado pela base de dados (contador do workspace, migração
+  // 20261206120000): nunca repete nem volta atrás quando se apaga um contrato.
+  // Este valor vai só para o caso de a migração ainda não estar aplicada.
   const { data: last } = await ctx.supabase
     .from('lead_contracts')
     .select('number')
