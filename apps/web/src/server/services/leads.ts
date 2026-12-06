@@ -70,6 +70,12 @@ function baseLeadQuery(ctx: ApiContext) {
 }
 type LeadQueryBuilder = ReturnType<typeof baseLeadQuery>;
 
+/**
+ * Deixa de fora "Os meus projetos" numa consulta de leads feita à mão (o mapa,
+ * por exemplo, escolhe as suas próprias colunas e não passa por `baseLeadQuery`).
+ */
+export const excludeInternal = <Q>(q: Q): Q => (hasInternalColumn ? ((q as LeadQueryBuilder).eq('internal', false) as Q) : q);
+
 /** Filtros comuns à lista, ao Kanban e à exportação. */
 export type LeadFilters = Partial<
   Pick<

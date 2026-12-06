@@ -89,7 +89,7 @@ export function InternalProjectDetail({ id }: { id: string }) {
     if (!lead) return;
     const ok = await confirmar({
       title: `Apagar "${lead.company_name}"?`,
-      description: 'Apaga também os acessos guardados, as renovações e as tarefas deste projeto. Não dá para voltar atrás.',
+      description: 'Vai para Leads → Apagados com os acessos, as renovações e as tarefas, e podes repô-lo durante 30 dias; depois sai de vez.',
       confirm: 'Apagar',
       danger: true,
     });

@@ -8,7 +8,7 @@ import { buildGeocodeQueries, parseNominatimResponse, type GeocodeBatchResult, t
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { selectAllPages } from '../batch';
-import { getLead, resolveAssigned, type LeadFilters, applyLeadFiltersTo } from './leads';
+import { excludeInternal, getLead, resolveAssigned, type LeadFilters, applyLeadFiltersTo } from './leads';
 
 const GEOCODER_URL = () => process.env.GEOCODER_URL || 'https://nominatim.openstreetmap.org/search';
 const USER_AGENT = 'VNDesignLeads/1.0 (+https://vndesign.pt)';
@@ -85,10 +85,7 @@ export async function setLeadLocation(ctx: ApiContext, leadId: string, latitude:
 /** Localiza os leads ainda sem coordenadas (em lotes, para respeitar os limites). */
 export async function geocodeMissing(ctx: ApiContext, limit = 25): Promise<GeocodeBatchResult> {
   const pending = () =>
-    ctx.supabase
-      .from('leads')
-      .select('id, company_name, address, city', { count: 'exact' })
-      .eq('workspace_id', ctx.workspaceId)
+    excludeInternal(ctx.supabase.from('leads').select('id, company_name, address, city', { count: 'exact' }).eq('workspace_id', ctx.workspaceId))
       .is('anonymized_at', null)
       .is('archived_at', null)
       .is('geocode_status', null)
@@ -126,22 +123,21 @@ export async function getMapData(ctx: ApiContext, filters: LeadFilters): Promise
   // PostgREST devolve no máximo 1000 linhas por pedido — com mais de 1000 leads no
   // mapa, os restantes desapareciam sem aviso nenhum.
   const locatedQuery = () =>
-    applyLeadFiltersTo(ctx.supabase.from('leads').select(MAP_SELECT).eq('workspace_id', ctx.workspaceId), resolveAssigned(ctx, filters))
+    applyLeadFiltersTo(excludeInternal(ctx.supabase.from('leads').select(MAP_SELECT).eq('workspace_id', ctx.workspaceId)), resolveAssigned(ctx, filters))
       .not('latitude', 'is', null)
       .not('longitude', 'is', null);
   const located = selectAllPages<MapLead>((from, to) => locatedQuery().order('number', { ascending: true }).order('id').range(from, to), MAP_MAX);
   // O total verdadeiro (pode ser maior do que o que o mapa desenha).
   const locatedCount = applyLeadFiltersTo(
-    ctx.supabase.from('leads').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId),
+    excludeInternal(ctx.supabase.from('leads').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId)),
     resolveAssigned(ctx, filters),
   )
     .not('latitude', 'is', null)
     .not('longitude', 'is', null);
   const counts = (status: 'missing' | 'not_found') => {
-    let q = ctx.supabase
-      .from('leads')
-      .select('id', { count: 'exact', head: true })
-      .eq('workspace_id', ctx.workspaceId)
+    let q = excludeInternal(
+      ctx.supabase.from('leads').select('id', { count: 'exact', head: true }).eq('workspace_id', ctx.workspaceId),
+    )
       .is('anonymized_at', null)
       .is('archived_at', null);
     q = status === 'missing' ? q.is('geocode_status', null).or('address.not.is.null,city.not.is.null') : q.eq('geocode_status', 'not_found');
