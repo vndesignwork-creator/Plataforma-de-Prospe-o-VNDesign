@@ -27,7 +27,7 @@ import {
   type TodayTasks,
 } from '@vndesign/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { IN_BATCH, selectAllInBatches } from '../batch';
+import { IN_BATCH, selectAllInBatches, selectAllPages } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
@@ -655,18 +655,27 @@ export async function withTaskProgress<L extends Pick<Lead, 'id'>>(
 ): Promise<(L & { task_progress: { total: number; done: number } | null })[]> {
   if (!leads.length) return [];
   const ids = leads.map((l) => l.id);
+  type Row = { lead_id: string; done_at: string | null };
+  const base = () => client.from('lead_tasks').select('lead_id, done_at').eq('workspace_id', workspaceId);
   // Poucos leads (uma página): só os desses; muitos (Kanban): todas as tarefas do workspace.
-  let q = client.from('lead_tasks').select('lead_id, done_at').eq('workspace_id', workspaceId);
-  if (ids.length <= 100) q = q.in('lead_id', ids);
-  const { data, error } = await q.range(0, 19_999);
-  if (error) {
+  // Sempre página a página: o PostgREST devolve no máximo 1000 linhas por pedido (por mais
+  // alto que seja o `.range`) e, cortado, o progresso aparecia a menos — "2/5" num lead com
+  // as tarefas todas feitas, ou nada nos leads cujas tarefas ficavam de fora.
+  let data: Row[];
+  try {
+    data =
+      ids.length <= IN_BATCH
+        ? await selectAllInBatches<Row>(ids, (batch, from, to) => base().in('lead_id', batch).order('id').range(from, to))
+        : // As tarefas dos cartões e as soltas (sem lead) não contam para o progresso de nenhum lead.
+          await selectAllPages<Row>((from, to) => base().not('lead_id', 'is', null).order('id').range(from, to));
+  } catch (error) {
     // O progresso é um extra: um problema nas tarefas (ex.: migração ainda por aplicar)
     // nunca pode deixar a lista de leads ou o Kanban em branco.
     console.error('[tarefas] progresso indisponível', error);
     return leads.map((l) => ({ ...l, task_progress: null }));
   }
   const progress = new Map<string, { total: number; done: number }>();
-  for (const row of (data ?? []) as { lead_id: string; done_at: string | null }[]) {
+  for (const row of data) {
     const p = progress.get(row.lead_id) ?? { total: 0, done: 0 };
     p.total += 1;
     if (row.done_at) p.done += 1;
