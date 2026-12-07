@@ -5,7 +5,9 @@
  *    publicada uma versão nova, ou a rede do computador ainda não arrancou.
  *  - Notificações push (follow-ups do dia) e abertura do lead ao tocar.
  */
-const CACHE = 'vnd-shell-v3';
+// Ao mudar as páginas guardadas (/offline, /a-atualizar) é preciso subir este nome:
+// é a única forma de o browser voltar a guardá-las.
+const CACHE = 'vnd-shell-v4';
 const OFFLINE_URL = '/offline';
 const UPDATING_URL = '/a-atualizar';
 const PRECACHE = [OFFLINE_URL, UPDATING_URL, '/icons/icon-192.png', '/icons/badge-96.png'];
