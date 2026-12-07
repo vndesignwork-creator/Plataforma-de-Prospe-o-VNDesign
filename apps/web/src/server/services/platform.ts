@@ -207,27 +207,45 @@ export async function resolveProblemById(ctx: ApiContext, id: string): Promise<v
  * de WordPress pede a configuração — sem o cron, é o que ainda chega.) Um aviso por paragem:
  * no sino do dono e por email.
  */
+/**
+ * Já foi avisado desta paragem? (O cron não voltou a correr desde o aviso.)
+ * Sem data nenhuma — os lembretes nunca correram — o '' faz com que o aviso saia uma vez só.
+ */
+export function cronStaleAlreadyWarned(remindersAt: string | null, staleAlertedAt: string | null): boolean {
+  return !!staleAlertedAt && staleAlertedAt > (remindersAt ?? '');
+}
+
+/** O texto do aviso: com a data da última corrida, ou a dizer que nunca correram. */
+export function cronStaleBody(remindersAt: string | null): string {
+  const quando = remindersAt ? `Não correm desde ${formatDateTime(remindersAt)}` : 'Nunca chegaram a correr';
+  return `${quando}: os lembretes, a verificação dos sites e a leitura dos emails estão parados. Vê as tarefas agendadas no servidor.`;
+}
+
 let lastStaleCheck = 0;
 export async function checkCronStaleness(now = Date.now()): Promise<number> {
   if (now - lastStaleCheck < 10 * 60_000) return 0;
   lastStaleCheck = now;
   try {
     const admin = createSupabaseAdminClient();
+    const late = new Date(now - CRON_REMINDERS_LATE_MS).toISOString();
     const { data, error } = await admin
       .from('platform_status')
       .select('workspace_id, reminders_at, digest_at, stale_alerted_at')
-      .lt('reminders_at', new Date(now - CRON_REMINDERS_LATE_MS).toISOString())
+      // Sem data nenhuma também conta: se só a tarefa do resumo diário estiver no servidor,
+      // a linha existe com os lembretes a vazio e, com um simples "mais antigo que",
+      // a paragem nunca era avisada — logo no caso em que mais falta fazia.
+      .or(`reminders_at.is.null,reminders_at.lt.${late}`)
       .limit(200);
     if (error) return 0;
     let alerted = 0;
-    for (const row of (data ?? []) as { workspace_id: string; reminders_at: string; stale_alerted_at: string | null }[]) {
+    for (const row of (data ?? []) as { workspace_id: string; reminders_at: string | null; stale_alerted_at: string | null }[]) {
       // Já avisado desta paragem (o cron não voltou a correr desde o aviso).
-      if (row.stale_alerted_at && row.stale_alerted_at > row.reminders_at) continue;
-      const since = formatDateTime(row.reminders_at);
+      // Sem data, '' faz com que o aviso saia uma vez só.
+      if (cronStaleAlreadyWarned(row.reminders_at, row.stale_alerted_at)) continue;
       const title = '⚠️ As tarefas automáticas pararam';
-      const body = `Não correm desde ${since}: os lembretes, a verificação dos sites e a leitura dos emails estão parados. Vê as tarefas agendadas no servidor.`;
+      const body = cronStaleBody(row.reminders_at);
       for (const userId of await owners(row.workspace_id)) {
-        await saveAlert(row.workspace_id, userId, { kind: 'system', title, body, url: '/definicoes/estado', tag: `cron-stale-${row.reminders_at}` });
+        await saveAlert(row.workspace_id, userId, { kind: 'system', title, body, url: '/definicoes/estado', tag: `cron-stale-${row.reminders_at ?? 'nunca'}` });
         if (isMailConfigured()) {
           const { data: user } = await admin.auth.admin.getUserById(userId);
           const to = user?.user?.email;
