@@ -297,7 +297,15 @@ export interface ReminderResult {
   task_id: string;
   workspace_id: string;
   devices: number;
-  status: 'sent' | 'no_devices' | 'quiet' | 'expired' | 'dry_run';
+  status: 'sent' | 'no_devices' | 'quiet' | 'expired' | 'archived' | 'dry_run';
+}
+
+/**
+ * Lead posto de parte (arquivado) ou esquecido (anonimizado): as tarefas dele não
+ * mandam lembretes. Uma tarefa solta (sem lead) manda sempre.
+ */
+export function leadPutAside(lead: { archived_at: string | null; anonymized_at: string | null } | null): boolean {
+  return !!lead && (!!lead.archived_at || !!lead.anonymized_at);
 }
 
 /** Lembretes mais antigos do que isto (ex.: o cron esteve parado) já não são enviados, só marcados. */
@@ -338,7 +346,7 @@ export async function sendTaskReminders(options: { dryRun?: boolean; now?: Date 
   const now = options.now ?? new Date();
   const { data, error } = await admin
     .from('lead_tasks')
-    .select('id, workspace_id, title, remind_at, assigned_to, created_by, lead:leads(id, number, company_name)')
+    .select('id, workspace_id, title, remind_at, assigned_to, created_by, lead:leads(id, number, company_name, archived_at, anonymized_at)')
     .is('reminded_at', null)
     .is('done_at', null)
     .not('remind_at', 'is', null)
@@ -353,7 +361,7 @@ export async function sendTaskReminders(options: { dryRun?: boolean; now?: Date 
     remind_at: string;
     assigned_to: string | null;
     created_by: string | null;
-    lead: { id: string; number: number; company_name: string } | null;
+    lead: { id: string; number: number; company_name: string; archived_at: string | null; anonymized_at: string | null } | null;
   }[];
   if (!tasks.length) return [];
 
@@ -374,6 +382,16 @@ export async function sendTaskReminders(options: { dryRun?: boolean; now?: Date 
 
   const results: ReminderResult[] = [];
   for (const task of tasks) {
+    // Lead posto de parte (arquivado) ou esquecido (anonimizado): o lembrete não toca.
+    // A tarefa já nem aparece na página Tarefas nem no resumo diário, mas a notificação
+    // chegava ao telemóvel na mesma. Marca-se como enviado: senão, as tarefas antigas de
+    // leads arquivados ficavam a ocupar as 200 vagas de cada corrida e os lembretes a
+    // sério esperavam.
+    if (leadPutAside(task.lead)) {
+      if (!options.dryRun) await admin.from('lead_tasks').update({ reminded_at: now.toISOString() }).eq('id', task.id);
+      results.push({ task_id: task.id, workspace_id: task.workspace_id, devices: 0, status: options.dryRun ? 'dry_run' : 'archived' });
+      continue;
+    }
     const all = subsByWorkspace.get(task.workspace_id) ?? [];
     const subs = all.filter((s) => !silence.quiet.has(ownerKey(s)));
     const maxDelay = all.some((s) => silence.configured.has(ownerKey(s))) ? REMINDER_MAX_DELAY_QUIET_MS : REMINDER_MAX_DELAY_MS;
