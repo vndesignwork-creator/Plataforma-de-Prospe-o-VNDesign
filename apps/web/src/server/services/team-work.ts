@@ -17,6 +17,7 @@ import {
   type NotificationRead,
   lisbonDayStart,
 } from '@vndesign/core';
+import { IN_BATCH } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { getLead } from './leads';
@@ -171,7 +172,8 @@ export async function sendNotificationEmails(options: { appUrl: string; dryRun?:
     .in('kind', ['task_assigned', 'mention'])
     .gte('created_at', since)
     .order('created_at', { ascending: true })
-    .limit(2000);
+    // O máximo que a base de dados devolve de uma vez; o resto sai no email de amanhã.
+    .limit(1000);
   if (error) throw new Error(error.message);
   type Row = {
     id: string;
@@ -191,7 +193,20 @@ export async function sendNotificationEmails(options: { appUrl: string; dryRun?:
   for (const [key, items] of byUser) {
     const [workspaceId, userId] = key.split(':') as [string, string];
     const done = async () => {
-      if (!options.dryRun) await admin.from('notifications').update({ emailed_at: new Date().toISOString() }).in('id', items.map((i) => i.id));
+      if (options.dryRun) return;
+      // Em lotes: com muitos avisos de uma pessoa, a lista de ids num só pedido dava erro
+      // 414 e nenhum ficava marcado — o mesmo email voltava a sair no dia seguinte.
+      const at = new Date().toISOString();
+      for (let i = 0; i < items.length; i += IN_BATCH) {
+        const { error: markError } = await admin
+          .from('notifications')
+          .update({ emailed_at: at })
+          .in(
+            'id',
+            items.slice(i, i + IN_BATCH).map((n) => n.id),
+          );
+        if (markError) console.warn('[avisos] marcar como enviados', markError.message);
+      }
     };
     const { count } = await admin.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('user_id', userId);
     if (count) {
