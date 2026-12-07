@@ -84,6 +84,8 @@ export async function listSiteMonitors(ctx: ApiContext): Promise<SiteMonitorList
     .from('site_monitors')
     .select(`${SELECT}, lead:leads!inner(id, number, company_name, status, archived_at, anonymized_at)`)
     .eq('workspace_id', ctx.workspaceId)
+    // Leads postos de parte (arquivados) e anonimizados ficam de fora, como nas outras listas.
+    .is('lead.archived_at', null)
     .is('lead.anonymized_at', null)
     .order('created_at');
   if (missingTable(error)) return [];
@@ -480,11 +482,11 @@ async function alertProblems(client: SupabaseClient, workspaceId: string, m: Row
   const alerted = { ...(m.alerted ?? {}) };
   const { data: lead } = await client
     .from('leads')
-    .select('id, number, company_name, assigned_to, created_by, anonymized_at')
+    .select('id, number, company_name, assigned_to, created_by, anonymized_at, archived_at')
     .eq('workspace_id', workspaceId)
     .eq('id', m.lead_id)
     .maybeSingle();
-  if (!lead || lead.anonymized_at) return;
+  if (!lead || lead.anonymized_at || lead.archived_at) return;
   const owner = await workspaceOwner(client, workspaceId);
   const userId = ((lead.assigned_to as string | null) ?? (lead.created_by as string | null) ?? owner) as string | null;
   const name = lead.company_name as string;
@@ -588,6 +590,11 @@ export async function runSiteMonitors(options: { dryRun?: boolean; now?: Date; l
     .from('site_monitors')
     .select(`workspace_id, alerted, lead:leads!inner(status), ${SELECT}`)
     .eq('active', true)
+    // Um lead posto de parte (arquivado) deixa de ser verificado: continuava a criar
+    // avisos e tarefas e, como ficava sempre "a precisar de verificação", ocupava as
+    // vagas desta corrida e os sites a sério esperavam.
+    .is('lead.archived_at', null)
+    .is('lead.anonymized_at', null)
     .lte('next_check_at', now.toISOString())
     .order('next_check_at')
     .limit(options.limit ?? 30);
