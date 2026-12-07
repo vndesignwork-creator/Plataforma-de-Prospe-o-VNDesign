@@ -26,6 +26,7 @@ import {
   type ProspectingResult,
   type ProspectingView,
 } from '@vndesign/core';
+import { selectAllInBatches } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { fetchRecentlyOpened } from './email-tracking';
@@ -223,20 +224,25 @@ export async function getProspectingQueue(ctx: ApiContext, filter: ProspectingVi
 /** Resultados registados na Prospeção, por lead, do mais antigo para o mais recente. */
 async function outcomesByLead(ctx: ApiContext, leadIds: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
-  for (let i = 0; i < leadIds.length; i += 100) {
-    const { data, error } = await ctx.supabase
+  // Em lotes de ids e página a página: cada lead tem vários resultados registados e,
+  // passadas as 1000 linhas que o PostgREST devolve de cada vez (o `.limit()` não as
+  // aumenta), os últimos leads da lista apareciam sem as tentativas contadas.
+  const rows = await selectAllInBatches<{ lead_id: string; outcome: string | null }>(leadIds, (batch, from, to) =>
+    ctx.supabase
       .from('lead_activities')
       .select('lead_id, payload->>outcome')
       .eq('workspace_id', ctx.workspaceId)
       .eq('payload->>via', 'prospecting')
-      .in('lead_id', leadIds.slice(i, i + 100))
+      .in('lead_id', batch)
       .order('created_at', { ascending: true })
-      .limit(5000);
-    if (error) throw fromPostgrest(error);
-    for (const r of (data ?? []) as unknown as { lead_id: string; outcome: string | null }[]) {
-      if (!r.outcome) continue;
-      out.set(r.lead_id, [...(out.get(r.lead_id) ?? []), r.outcome]);
-    }
+      .order('id')
+      .range(from, to),
+  );
+  for (const r of rows) {
+    if (!r.outcome) continue;
+    const list = out.get(r.lead_id);
+    if (list) list.push(r.outcome);
+    else out.set(r.lead_id, [r.outcome]);
   }
   return out;
 }
