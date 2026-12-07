@@ -22,7 +22,7 @@ import {
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { createSupabaseAdminClient } from '../supabase-admin';
-import { selectAllPages } from '../batch';
+import { selectAllInBatches, selectAllPages } from '../batch';
 import { systemContext } from '../system-context';
 import { createActivity } from './activities';
 
@@ -152,22 +152,25 @@ async function applyRule(ctx: ApiContext, rule: AutomationRule, lead: Candidate)
 async function applyRules(ctx: ApiContext, rules: AutomationRule[], leads: Candidate[]): Promise<number> {
   if (!rules.length || !leads.length) return 0;
   const now = new Date();
-  // O que já foi aplicado (não repete).
-  const done = new Set<string>();
-  for (let i = 0; i < leads.length; i += 300) {
-    const { data } = await ctx.supabase
-      .from('automation_rule_runs')
-      .select('rule_id, lead_id')
-      .in(
-        'rule_id',
-        rules.map((r) => r.id),
-      )
-      .in(
-        'lead_id',
-        leads.slice(i, i + 300).map((l) => l.id),
-      );
-    for (const r of (data ?? []) as { rule_id: string; lead_id: string }[]) done.add(`${r.rule_id}:${r.lead_id}`);
-  }
+  // O que já foi aplicado (não repete). Em lotes de ids e página a página: com 300 leads
+  // de cada vez o pedido levava um URL enorme (erro 414, que aqui passava em claro) e
+  // mais de 1000 aplicações não vinham todas — e assim cada regra voltava a tentar-se em
+  // todos os leads de cada vez (a base de dados é que travava a repetição).
+  const ruleIds = rules.map((r) => r.id);
+  const runs = await selectAllInBatches<{ rule_id: string; lead_id: string }>(
+    leads.map((l) => l.id),
+    (batch, from, to) =>
+      ctx.supabase
+        .from('automation_rule_runs')
+        .select('rule_id, lead_id')
+        .eq('workspace_id', ctx.workspaceId)
+        .in('rule_id', ruleIds)
+        .in('lead_id', batch)
+        .order('rule_id')
+        .order('lead_id')
+        .range(from, to),
+  );
+  const done = new Set(runs.map((r) => `${r.rule_id}:${r.lead_id}`));
   let applied = 0;
   const counts = new Map<string, number>();
   for (const lead of leads) {
