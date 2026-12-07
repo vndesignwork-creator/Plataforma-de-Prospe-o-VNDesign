@@ -485,10 +485,12 @@ export async function runFreeAuditFollowUps(): Promise<{ sent: number; skipped: 
           .eq('lead_id', leadId)
           .gt('created_at', e.created_at as string)
           .in('type', ['email_received', 'email_sent', 'email_bounced']),
-        admin.from('leads').select('id, status, email, contact_name, website').eq('id', leadId).maybeSingle(),
+        admin.from('leads').select('id, status, email, contact_name, website, archived_at').eq('id', leadId).maybeSingle(),
       ]);
       const answered = (later ?? []).some((a) => a.type !== 'email_sent' || (a.payload as { template?: string } | null)?.template === FOLLOW_UP_TEMPLATE);
-      if (answered || !lead || lead.status !== 'respondeu' || !lead.email) {
+      // Um lead arquivado foi posto de parte: não leva um email automático (como nas
+      // regras automáticas e nos avisos do cron, que também o deixam de fora).
+      if (answered || !lead || lead.archived_at || lead.status !== 'respondeu' || !lead.email) {
         skipped += 1;
         continue;
       }

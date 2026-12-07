@@ -205,7 +205,9 @@ export async function runRenewalReminders(options: { dryRun?: boolean; now?: Dat
       .eq('workspace_id', r.workspace_id)
       .eq('id', r.lead_id)
       .maybeSingle();
-    if (!lead || lead.anonymized_at) continue;
+    // Leads arquivados (e anonimizados) ficam de fora, como em todos os outros avisos do
+    // cron: um cliente posto de parte não pode continuar a criar tarefas e avisos no sino.
+    if (!lead || lead.anonymized_at || lead.archived_at) continue;
     const userId = (lead.assigned_to ?? lead.created_by) as string | null;
     const title = `Renovar: ${r.title} (${lead.company_name as string})`.slice(0, 300);
     // A da vez anterior ainda por fazer (ex.: avença mensal): não cria outra igual, só avisa.
