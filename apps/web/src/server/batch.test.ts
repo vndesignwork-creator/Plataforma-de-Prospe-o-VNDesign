@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IN_BATCH, PAGE_SIZE, selectAllInBatches, selectAllPages, selectInBatches } from './batch';
+import { IN_BATCH, KEY_BATCH_CHARS, PAGE_SIZE, selectAllInBatches, selectAllPages, selectInBatches, selectInKeyBatches } from './batch';
 
 /** Uma tabela a fingir: devolve no máximo PAGE_SIZE linhas por pedido, como o PostgREST. */
 function fakeTable(rows: number) {
@@ -92,5 +92,62 @@ describe('selectAllInBatches', () => {
     expect(pedidos).toBe(0);
     const rows = await selectAllInBatches<{ id: string }>(['a', 'a', 'b'], async (batch) => ({ data: batch.map((id) => ({ id })), error: null }));
     expect(rows.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('selectInKeyBatches', () => {
+  /** Um Message-ID como os que o Gmail põe nos emails. */
+  const messageId = (i: number) => `<CAF=Hs${i}_abc123def456ghi789jkl012mno345pqr678@mail.gmail.com>`;
+
+  it('parte as chaves compridas em lotes que cabem no URL', async () => {
+    // 300 emails: era o máximo de uma leitura da caixa de entrada e dava um só pedido
+    // com mais de 20 000 caracteres, que o PostgREST recusa (414).
+    const ids = Array.from({ length: 300 }, (_, i) => messageId(i));
+    const pedidos: string[][] = [];
+    const rows = await selectInKeyBatches<{ id: string }>(ids, async (batch) => {
+      pedidos.push(batch);
+      return { data: batch.map((id) => ({ id })), error: null };
+    });
+    expect(rows).toHaveLength(300);
+    expect(rows.map((r) => r.id)).toEqual(ids);
+    expect(pedidos.length).toBeGreaterThan(1);
+    for (const batch of pedidos) {
+      const chars = batch.reduce((sum, key) => sum + encodeURIComponent(key).length + 3, 0);
+      expect(chars).toBeLessThanOrEqual(KEY_BATCH_CHARS);
+    }
+  });
+
+  it('uma chave maior do que o lote vai sozinha (sem ficar de fora)', async () => {
+    const enorme = 'x'.repeat(KEY_BATCH_CHARS * 2);
+    const pedidos: string[][] = [];
+    const rows = await selectInKeyBatches<{ id: string }>([enorme, 'a'], async (batch) => {
+      pedidos.push(batch);
+      return { data: batch.map((id) => ({ id })), error: null };
+    });
+    expect(pedidos).toEqual([[enorme], ['a']]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('não faz pedidos sem chaves e ignora as repetidas', async () => {
+    let pedidos = 0;
+    expect(
+      await selectInKeyBatches([], async () => {
+        pedidos++;
+        return { data: [], error: null };
+      }),
+    ).toEqual([]);
+    expect(pedidos).toBe(0);
+    const rows = await selectInKeyBatches<{ id: string }>(['a', 'a', 'b'], async (batch) => ({ data: batch.map((id) => ({ id })), error: null }));
+    expect(rows.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('as chaves curtas cabem todas num pedido', async () => {
+    let pedidos = 0;
+    const ids = Array.from({ length: 50 }, (_, i) => `id-${i}`);
+    await selectInKeyBatches(ids, async () => {
+      pedidos++;
+      return { data: [], error: null };
+    });
+    expect(pedidos).toBe(1);
   });
 });

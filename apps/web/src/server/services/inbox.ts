@@ -26,7 +26,7 @@ import {
   type LeadStatus,
   type ReplyCheckResult,
 } from '@vndesign/core';
-import { selectAllPages } from '../batch';
+import { selectAllPages, selectInKeyBatches } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { readInbox } from '../imap';
@@ -95,14 +95,20 @@ async function sentMessageIds(ctx: ApiContext): Promise<Map<string, string>> {
 /** Respostas já registadas (para não as contar duas vezes). */
 async function alreadyRecorded(ctx: ApiContext, ids: string[]): Promise<Set<string>> {
   if (!ids.length) return new Set();
-  const { data, error } = await ctx.supabase
-    .from('lead_activities')
-    .select('message_id:payload->>message_id')
-    .eq('workspace_id', ctx.workspaceId)
-    .in('type', ['email_received', 'email_bounced'])
-    .in('payload->>message_id', ids);
-  if (error) throw fromPostgrest(error);
-  return new Set(((data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+  // Em lotes pelo tamanho do URL: os Message-ID são compridos e, na primeira leitura
+  // (14 dias, até 300 emails), a lista toda num só `.in(...)` dava um pedido com mais de
+  // 20 000 caracteres que o PostgREST recusa (414). E, como o erro rebentava antes de se
+  // guardar o último email lido, a leitura seguinte repetia os mesmos emails e falhava
+  // outra vez: as respostas e as devoluções deixavam de ser reconhecidas de vez.
+  const rows = await selectInKeyBatches<{ message_id: string }>(ids, (batch) =>
+    ctx.supabase
+      .from('lead_activities')
+      .select('message_id:payload->>message_id')
+      .eq('workspace_id', ctx.workspaceId)
+      .in('type', ['email_received', 'email_bounced'])
+      .in('payload->>message_id', batch),
+  );
+  return new Set(rows.map((r) => r.message_id));
 }
 
 const messageKey = (m: InboxMessage) => m.messageId ?? `${m.from}|${m.date}`;

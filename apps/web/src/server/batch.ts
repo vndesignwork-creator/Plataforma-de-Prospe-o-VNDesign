@@ -66,3 +66,42 @@ export async function selectAllInBatches<T>(
   const parts = await Promise.all(batches.map((batch) => selectAllPages<T>((from, to) => page(batch, from, to))));
   return parts.flat();
 }
+
+/**
+ * Chaves de texto compridas (os Message-ID dos emails têm 60–120 caracteres cada)
+ * estouram o URL muito antes dos 150 ids de `selectInBatches`: 300 Message-ID dão um
+ * pedido com mais de 20 000 caracteres e o PostgREST recusa-o (414). Aqui os lotes
+ * fazem-se pelo tamanho do que vai no URL, não pelo número de valores.
+ */
+export const KEY_BATCH_CHARS = 2000;
+
+export async function selectInKeyBatches<T>(
+  keys: readonly string[],
+  query: (batch: string[]) => PromiseLike<{ data: unknown; error: PostgrestError | null }>,
+  maxChars = KEY_BATCH_CHARS,
+): Promise<T[]> {
+  const unique = [...new Set(keys)];
+  if (!unique.length) return [];
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let chars = 0;
+  for (const key of unique) {
+    // Cada valor vai codificado no URL, com a vírgula que o separa (também codificada).
+    const cost = encodeURIComponent(key).length + 3;
+    if (batch.length && chars + cost > maxChars) {
+      batches.push(batch);
+      batch = [];
+      chars = 0;
+    }
+    batch.push(key);
+    chars += cost;
+  }
+  batches.push(batch);
+  const results = await Promise.all(batches.map((b) => query(b)));
+  const rows: T[] = [];
+  for (const r of results) {
+    if (r.error) throw fromPostgrest(r.error);
+    rows.push(...((r.data ?? []) as T[]));
+  }
+  return rows;
+}
