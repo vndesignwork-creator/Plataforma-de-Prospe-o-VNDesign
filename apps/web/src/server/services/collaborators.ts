@@ -29,6 +29,7 @@ import { MFA_REQUIRED, needsMfaCode } from '@/lib/mfa';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { isMailConfigured, sendMail, sendWithAccount } from '../mailer';
+import { recordAuditEvent } from '../audit';
 import { requestOrigin } from '../request-origin';
 import { createSupabaseBearerClient, createSupabaseServerClient } from '../supabase';
 import { createSupabaseAdminClient } from '../supabase-admin';
@@ -523,6 +524,14 @@ export async function collabBrandFileUrl(user: CollabUser, leadId: string, index
 
 /** Palavra-passe de um acesso partilhado com os colaboradores deste projeto. */
 export async function collabRevealAccess(user: CollabUser, leadId: string, accessId: string): Promise<string | null> {
-  const { ctx } = await access(user, leadId);
-  return revealAccess(ctx, accessId, { mainId: await mainClientId(ctx, leadId) });
+  const { row, ctx } = await access(user, leadId);
+  const secret = await revealAccess(ctx, accessId, { mainId: await mainClientId(ctx, leadId) });
+  // Fica no Registo de alterações, como quando és tu a ver a palavra-passe: uma
+  // pessoa de fora a abrir os acessos de um cliente é o que mais interessa lá estar.
+  await recordAuditEvent(ctx.workspaceId, {
+    actorUserId: user.id,
+    action: 'access_reveal_collab',
+    summary: `${row.name || row.email || 'Um colaborador'} (colaborador) viu a palavra-passe de um acesso partilhado`,
+  });
+  return secret;
 }

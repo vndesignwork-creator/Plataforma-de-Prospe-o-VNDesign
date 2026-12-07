@@ -7,6 +7,7 @@
  */
 import type { AuditEvent, ClientErrorReport, PlatformProblem, PlatformStatus } from '@vndesign/core';
 import { CRON_DIGEST_LATE_MS, CRON_REMINDERS_LATE_MS, cronState, formatDateTime } from '@vndesign/core';
+import { selectAllInBatches } from '../batch';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest } from '../http';
 import { isMailConfigured, sendMail } from '../mailer';
@@ -305,8 +306,18 @@ export async function listAuditEvents(ctx: ApiContext): Promise<AuditEvent[]> {
     .limit(200);
   if (missing(error)) return [];
   if (error) throw fromPostgrest(error);
+  const rows = (data ?? []) as { id: number; at: string; action: string; summary: string; actor_user_id: string | null; actor_token_id: string | null }[];
   const names = new Map((await teamNames(ctx)).map((m) => [m.user_id, m.name]));
-  return ((data ?? []) as { id: number; at: string; action: string; summary: string; actor_user_id: string | null; actor_token_id: string | null }[]).map((r) => ({
+  // Quem não é da equipa pode ser um colaborador de um projeto (ex.: viu a palavra-passe
+  // de um acesso partilhado): sem isto aparecia "Antigo membro", que não é verdade.
+  const strangers = [...new Set(rows.map((r) => r.actor_user_id).filter((id): id is string => !!id && !names.has(id)))];
+  if (strangers.length) {
+    const collabs = await selectAllInBatches<{ user_id: string; name: string | null; email: string | null }>(strangers, (batch, from, to) =>
+      ctx.supabase.from('project_collaborators').select('user_id, name, email').eq('workspace_id', ctx.workspaceId).in('user_id', batch).order('id').range(from, to),
+    );
+    for (const c of collabs) if (c.user_id && !names.has(c.user_id)) names.set(c.user_id, `${c.name || c.email || 'Colaborador'} (colaborador)`);
+  }
+  return rows.map((r) => ({
     id: r.id,
     at: r.at,
     action: r.action,

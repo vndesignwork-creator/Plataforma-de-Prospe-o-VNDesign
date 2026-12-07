@@ -130,22 +130,38 @@ export function auditRuleFor(req: Request): Rule | null {
   return AUDIT_RULES.find((r) => r.method === req.method && r.path.test(path)) ?? null;
 }
 
-/** Guarda o registo (nunca lança: um registo que falha não estraga o pedido). */
-export async function recordAudit(ctx: ApiContext, rule: Rule, req: Request, body: Body): Promise<void> {
+/**
+ * Guarda uma linha do registo à mão, para o que não passa por uma rota com regra
+ * (ex.: o portal do colaborador, que tem o seu próprio envelope). Nunca lança.
+ */
+export async function recordAuditEvent(
+  workspaceId: string,
+  event: { actorUserId?: string | null; actorTokenId?: string | null; action: string; summary: string },
+): Promise<void> {
   try {
-    const summary = rule.summary(body, new URL(req.url));
-    if (!summary) return;
     const { error } = await createSupabaseAdminClient()
       .from('audit_events')
       .insert({
-        workspace_id: ctx.workspaceId,
-        actor_user_id: ctx.token ? null : ctx.user.id,
-        actor_token_id: ctx.token?.id ?? null,
-        action: rule.action,
-        summary: summary.slice(0, 300),
+        workspace_id: workspaceId,
+        actor_user_id: event.actorUserId ?? null,
+        actor_token_id: event.actorTokenId ?? null,
+        action: event.action.slice(0, 60),
+        summary: event.summary.slice(0, 300),
       });
     if (error && !['42P01', 'PGRST205'].includes(error.code ?? '')) console.warn('[registo]', error.message);
   } catch (e) {
     console.warn('[registo]', e instanceof Error ? e.message : e);
   }
+}
+
+/** Guarda o registo (nunca lança: um registo que falha não estraga o pedido). */
+export async function recordAudit(ctx: ApiContext, rule: Rule, req: Request, body: Body): Promise<void> {
+  const summary = rule.summary(body, new URL(req.url));
+  if (!summary) return;
+  await recordAuditEvent(ctx.workspaceId, {
+    actorUserId: ctx.token ? null : ctx.user.id,
+    actorTokenId: ctx.token?.id ?? null,
+    action: rule.action,
+    summary,
+  });
 }
