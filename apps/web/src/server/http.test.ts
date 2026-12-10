@@ -18,6 +18,21 @@ describe('fromPostgrest', () => {
     expect(err.status).toBe(status);
   });
 
+  it('coluna/tabela em falta → 503 que diz o que falta e não culpa logo as migrações', () => {
+    const err = fromPostgrest(pg('42703', 'column "id" does not exist'));
+    expect(err.status).toBe(503);
+    expect(err.detail).toContain('"id"');
+    // As duas hipóteses: migrações por aplicar ou defeito da plataforma.
+    expect(err.detail).toContain('supabase db push');
+    expect(err.detail).toContain('defeito da plataforma');
+  });
+
+  it('em falta sem nome entre aspas → 503 sem expor a mensagem interna', () => {
+    const err = fromPostgrest(pg('42P01', 'segredo interno sem aspas'));
+    expect(err.status).toBe(503);
+    expect(err.detail).not.toContain('segredo');
+  });
+
   it('códigos desconhecidos → 500 sem expor a mensagem interna', () => {
     const err = fromPostgrest(pg('XX000', 'segredo interno'));
     expect(err.status).toBe(500);

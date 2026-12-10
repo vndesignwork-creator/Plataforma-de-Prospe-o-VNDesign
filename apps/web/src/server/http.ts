@@ -93,20 +93,27 @@ export function fromPostgrest(error: PostgrestError, notFound = 'Registo não en
       return new ApiError(409, 'Já existe', 'Já existe um registo com estes dados.');
     case '42501':
       return new ApiError(403, 'Sem permissão', 'Não tens permissão para esta operação.');
-    // Tabela, coluna ou função que a base de dados ainda não tem: a versão nova da
-    // plataforma foi publicada antes de aplicar as migrações (npx supabase db push).
+    // Tabela, coluna ou função que a base de dados não tem. O costume é a versão nova
+    // da plataforma ter sido publicada antes das migrações — mas também pode ser um
+    // engano no código (pedir uma coluna que nunca existiu), e aí mandar aplicar
+    // migrações põe quem lê à procura do lado errado. A mensagem diz o que falta e
+    // deixa as duas hipóteses em aberto.
     case 'PGRST202':
     case 'PGRST204':
     case 'PGRST205':
     case '42P01':
     case '42703':
-    case '42883':
-      console.error('[api] base de dados por atualizar', error);
+    case '42883': {
+      console.error('[api] falta algo na base de dados', error);
+      // Só o nome entre aspas da mensagem do Postgres (ex.: column "id" does not
+      // exist), nunca a mensagem inteira: pode trazer valores do pedido.
+      const emFalta = /["']([A-Za-z0-9_. ]{1,60})["']/.exec(error.message ?? '')?.[1];
       return new ApiError(
         503,
-        'Base de dados por atualizar',
-        'Esta funcionalidade precisa de uma atualização da base de dados. No computador: git pull e depois npx supabase db push.',
+        'Falta algo na base de dados',
+        `A base de dados não tem ${emFalta ? `"${emFalta}"` : 'algo de que esta página precisa'}. Se ainda não aplicaste as migrações, faz no computador: git pull e depois npx supabase db push. Se já as aplicaste, não é disso que se trata — é um defeito da plataforma nesta página.`,
       );
+    }
     default:
       console.error('[api] erro do Postgres', error);
       return new ApiError(500, 'Erro interno', 'Ocorreu um erro inesperado. Tenta novamente.');
