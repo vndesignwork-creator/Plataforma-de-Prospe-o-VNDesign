@@ -28,8 +28,9 @@ test('plano de pagamentos: data do sinal à escolha e datas que se mudam na list
     const card = page.locator('#pagamentos');
     await expect(card.getByRole('button', { name: /mudar a data prevista de Sinal/ })).toContainText(`Previsto a ${pt(iso(7))}`);
     await card.getByRole('button', { name: /mudar a data prevista de Entrega/ }).click();
+    // Escrever a data basta: o campo guarda sozinho (onChange) e fecha-se a seguir.
+    // Carregar no Enter depois disso ficava à espera de um campo já desaparecido.
     await card.getByLabel(/^Data prevista de Entrega/).fill(pt(iso(30)));
-    await card.getByLabel(/^Data prevista de Entrega/).press('Enter');
     await expect(page.locator('[data-sonner-toast]').filter({ hasText: `Previsto a ${pt(iso(30))}` })).toBeVisible();
     const guardados = (await (await page.request.get(`/api/v1/leads/${lead.id}/payments`)).json()).data as { description: string; due_on: string | null }[];
     expect(guardados.find((p) => p.description.startsWith('Entrega'))?.due_on).toBe(iso(30));

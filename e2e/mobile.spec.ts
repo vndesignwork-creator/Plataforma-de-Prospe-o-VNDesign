@@ -6,7 +6,8 @@ test('no telemóvel a lista mostra cartões e o menu abre', async ({ page }) => 
   await expect(page.locator('table')).toBeHidden();
   // No telemóvel as páginas estão na barra de baixo; o resto abre no "Mais".
   await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Leads' })).toBeVisible();
-  await page.getByRole('button', { name: 'Mais' }).click();
+  // exact: sem isto, "Mais" apanha também o botão de ordenar ("Ordenar leads: Mais recentes").
+  await page.getByRole('button', { name: 'Mais', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Definições' })).toBeVisible();
   // Sem scroll horizontal na página.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
