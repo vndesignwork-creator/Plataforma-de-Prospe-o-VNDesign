@@ -44,8 +44,10 @@ export async function planB(ctx: ApiContext): Promise<PlanB> {
   // ids num só pedido dá um endereço que o PostgREST recusa (414) e esta página — a
   // que alguém vai abrir se te acontecer algo — deixava de abrir.
   const [projects, payments, renewals, accesses] = await Promise.all([
+    // Ordenar por lead_id (a chave desta tabela): não há coluna "id" e o pedido
+    // era recusado — a página do Plano B dizia "Base de dados por atualizar".
     selectAllInBatches<{ lead_id: string; stage: string; due_on: string | null }>(ids, (batch, from, to) =>
-      ctx.supabase.from('lead_projects').select('lead_id, stage, due_on').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('id').range(from, to),
+      ctx.supabase.from('lead_projects').select('lead_id, stage, due_on').eq('workspace_id', ctx.workspaceId).in('lead_id', batch).order('lead_id').range(from, to),
     ),
     selectAllInBatches<{ lead_id: string; amount: number }>(ids, (batch, from, to) =>
       ctx.supabase

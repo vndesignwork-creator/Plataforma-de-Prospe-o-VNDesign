@@ -22,7 +22,8 @@ test('repor um lead da reciclagem traz de volta as renovações e os testemunhos
   });
   expect(renovacao.status(), await renovacao.text()).toBe(201);
 
-  expect((await page.request.delete(`/api/v1/leads/${lead.id}`)).status()).toBe(200);
+  // Apagar devolve 204 (feito, sem corpo), como todos os DELETE da API.
+  expect((await page.request.delete(`/api/v1/leads/${lead.id}`)).status()).toBe(204);
   const trash = (await (await page.request.get('/api/v1/leads/trash')).json()).data as { id: string; number: number }[];
   const item = trash.find((t) => t.number === lead.number)!;
   expect(item, 'o lead tem de estar na reciclagem').toBeTruthy();

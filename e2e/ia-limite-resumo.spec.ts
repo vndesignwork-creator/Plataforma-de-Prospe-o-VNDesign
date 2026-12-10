@@ -100,11 +100,11 @@ test('Limite de gasto mensal: no limite, o que se faz à mão pergunta antes de 
 
       // No ecrã: pergunta e, ao confirmar, faz o resumo.
       await page.goto(`/leads/${lead.id}`);
-      page.once('dialog', (d) => {
-        expect(d.message()).toContain('Continuar mesmo assim?');
-        void d.accept();
-      });
       await page.getByRole('button', { name: 'Resumo IA' }).click();
+      // A pergunta é uma janela da plataforma (confirmar()), não a caixa do navegador.
+      const aviso = page.getByRole('dialog', { name: 'Chegaste ao limite de gasto da IA deste mês.' });
+      await expect(aviso).toContainText('Continuar mesmo assim?');
+      await aviso.getByRole('button', { name: 'Continuar' }).click();
       await expect(page.getByRole('dialog', { name: `Resumo de Limite ${run}` }).getByText(/Restaurante em Lisboa sem site/)).toBeVisible();
 
       // Definições: o limite atingido e o aviso no sino.
