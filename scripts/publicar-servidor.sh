@@ -8,17 +8,20 @@
 # Instalação (uma vez, como root):
 #   ln -sfn /var/www/leads.vndesign.pt/scripts/publicar-servidor.sh /usr/local/bin/leads-publicar
 #
-# Porquê um script em vez da publicação automática do alojamento: o painel do
-# xCloud tem um limite de 11 minutos para o trabalho todo (instalar + compilar) e
-# este projeto precisa de 3 + 6 minutos — fica sempre demasiado perto do teto.
-# Aqui não há relógio nenhum a correr.
+# ATENÇÃO — a via normal de publicação é o botão "Deploy Now" do painel do
+# xCloud, que desde 10/12/2026 gere esta aplicação. Este script é só a
+# alternativa para quando o painel estiver indisponível.
+#
+# Depois da passagem para o xCloud, a aplicação mudou de nome e de porta
+# (era "leads.vndesign.pt" na 3000, passou a "nodejs-leads.vndesign.pt" na
+# 3001). O serviço pm2-leads.service passou a ser do xCloud: não o desative.
 #
 set -euo pipefail
 
 PASTA=${LEADS_PASTA:-/var/www/leads.vndesign.pt}
 UTILIZADOR=${LEADS_UTILIZADOR:-leads}
-PROCESSO=${LEADS_PROCESSO:-leads.vndesign.pt}
-PORTA=${LEADS_PORTA:-3000}
+PROCESSO=${LEADS_PROCESSO:-nodejs-leads.vndesign.pt}
+PORTA=${LEADS_PORTA:-3001}
 TUDO=0
 # Escrito como "if" e não como "[ … ] && TUDO=1": com "set -e", uma linha dessas
 # devolve 1 quando o argumento não é --tudo e o script morria logo ali.
