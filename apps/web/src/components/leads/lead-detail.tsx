@@ -91,6 +91,7 @@ import { GeoKitCard } from './geo-kit';
 import { ContactCard } from './contact-card';
 import { LeadLocation } from './lead-location';
 import { ProposalsCard } from '@/components/proposals/proposals-card';
+import { BusinessStatusField } from './business-status';
 import { ContactFinder } from './contact-finder';
 import { TasksCard } from '@/components/tasks/tasks-card';
 import { rememberLead } from '@/lib/recent-leads';
@@ -816,6 +817,12 @@ export function LeadDetail({ id }: { id: string }) {
               <Row label="Responsável">
                 <AssignedField lead={lead} staff={staff} myId={me?.user.id} />
               </Row>
+              {/* "Ainda existe?": evita gastar tempo com negócios que já fecharam. */}
+              {!lead.anonymized_at ? (
+                <Row label="Atividade">
+                  <BusinessStatusField lead={lead} />
+                </Row>
+              ) : null}
               {/* Os campos vazios ficam recolhidos ("Mostrar campos vazios", fora da lista <dl>). */}
               {businessRows
                 .filter((r) => r.filled || showEmpty)

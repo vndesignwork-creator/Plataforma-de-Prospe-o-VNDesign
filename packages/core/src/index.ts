@@ -70,6 +70,7 @@ export * from './notification-view';
 export * from './periodic-alerts';
 export * from './task-phrase';
 export * from './business-card';
+export * from './business-status';
 export * from './lookalike';
 export * from './call-windows';
 export * from './client-requests';

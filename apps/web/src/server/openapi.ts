@@ -168,6 +168,7 @@ import {
   CollaboratorPersonSchema,
   BulkFindContactsResultSchema,
   BulkFindContactsSchema,
+  BusinessStatusCheckSchema,
   ContactFindingsSchema,
   PomodoroActionSchema,
   PomodoroSchema,
@@ -2525,6 +2526,14 @@ export function getOpenApiDocument() {
       },
       '/revisions/{id}': {
         delete: op({ tags: ['Projetos'], summary: 'Apagar uma revisão', requestParams: { path: idParam }, responses: { '204': { description: 'Apagada' }, ...withNotFound } }),
+      },
+      '/leads/{id}/business-status': {
+        post: op({
+          tags: ['Leads'],
+          summary: 'Ainda existe? Pergunta ao Google Maps se o negócio continua aberto e guarda a resposta no lead',
+          requestParams: { path: idParam },
+          responses: { '200': ok(data(BusinessStatusCheckSchema)), ...withNotFound },
+        }),
       },
       '/leads/{id}/find-contacts': {
         post: op({

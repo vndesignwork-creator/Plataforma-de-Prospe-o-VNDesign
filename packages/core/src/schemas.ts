@@ -4,6 +4,7 @@
  * Convenção da API: snake_case, datas "AAAA-MM-DD", timestamps ISO 8601,
  * valores em euros com 2 casas decimais.
  */
+import { BUSINESS_STATUSES } from './business-status';
 import { MonthlyGoalsSchema } from './goals';
 import { CONTRACT_TEMPLATES_MAX, ContractTemplateSchema } from './contracts';
 import { DEFAULT_FREE_AUDIT, FreeAuditSettingsSchema } from './free-audit';
@@ -268,6 +269,9 @@ export const LeadSchema = z
     lost_reason: z.enum(LOST_REASONS).nullable().optional().meta({ description: 'Motivo de "Sem interesse"' }),
     retry_on: z.string().nullable().optional().meta({ description: '"Sem interesse": dia em que volta à prospeção (AAAA-MM-DD)' }),
     email_bounced_at: z.string().nullable().optional().meta({ description: 'O último email ao lead foi devolvido (endereço inexistente); limpa-se ao mudar o email' }),
+    /** "Ainda existe?": o que o Google Maps diz do negócio. Null depois de verificar = o Google não soube dizer. */
+    business_status: z.enum(BUSINESS_STATUSES).nullable().optional().meta({ description: 'O negócio ainda está aberto, segundo o Google Maps' }),
+    business_status_on: z.string().nullable().optional().meta({ description: 'Quando o estado do negócio foi verificado no Google Maps' }),
     custom: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().meta({ description: 'Campos personalizados' }),
     created_by: z.uuid().nullable(),
     created_at: z.string(),
@@ -275,6 +279,16 @@ export const LeadSchema = z
   })
   .meta({ id: 'Lead' });
 export type Lead = z.infer<typeof LeadSchema>;
+
+/** Resposta de POST /leads/{id}/business-status ("Ainda existe?"). */
+export const BusinessStatusCheckSchema = z
+  .object({
+    lead: LeadSchema,
+    status: z.enum(BUSINESS_STATUSES).nullable().meta({ description: 'O que o Google Maps respondeu (null = encontrou o sítio mas não disse o estado)' }),
+    query: z.string().meta({ description: 'O que foi procurado no Google Maps' }),
+  })
+  .meta({ id: 'BusinessStatusCheck' });
+export type BusinessStatusCheck = z.infer<typeof BusinessStatusCheckSchema>;
 
 export const LEAD_SORT_FIELDS = [
   'number',

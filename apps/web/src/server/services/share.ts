@@ -7,6 +7,7 @@
  *    o telefone e o email.
  */
 import {
+  businessStatusFromGoogle,
   cityFromAddress,
   formatSharedPhone,
   looksLikeAddress,
@@ -17,6 +18,7 @@ import {
   shareLinkKind,
   socialHandle,
   splitShared,
+  type BusinessStatus,
   type SharePayload,
   type SharedLeadDraft,
 } from '@vndesign/core';
@@ -40,9 +42,9 @@ async function resolveMapsLink(url: string): Promise<string> {
   }
 }
 
-type Place = { name: string | null; address: string | null; phone: string | null; website: string | null };
+type Place = { name: string | null; address: string | null; phone: string | null; website: string | null; status: BusinessStatus | null };
 
-/** Google Places (opcional): telefone, site e morada do negócio. */
+/** Google Places (opcional): telefone, site, morada e se o negócio ainda está aberto. */
 export async function lookupPlace(query: string): Promise<Place | null> {
   const key = process.env.GOOGLE_PLACES_API_KEY;
   if (!key || !query.trim()) return null;
@@ -52,14 +54,14 @@ export async function lookupPlace(query: string): Promise<Place | null> {
       headers: {
         'content-type': 'application/json',
         'X-Goog-Api-Key': key,
-        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri',
+        'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.businessStatus',
       },
       body: JSON.stringify({ textQuery: query, languageCode: 'pt-PT', regionCode: 'PT', pageSize: 1 }),
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
-      places?: { displayName?: { text?: string }; formattedAddress?: string; nationalPhoneNumber?: string; internationalPhoneNumber?: string; websiteUri?: string }[];
+      places?: { displayName?: { text?: string }; formattedAddress?: string; nationalPhoneNumber?: string; internationalPhoneNumber?: string; websiteUri?: string; businessStatus?: string }[];
     };
     const p = json.places?.[0];
     if (!p) return null;
@@ -68,6 +70,7 @@ export async function lookupPlace(query: string): Promise<Place | null> {
       address: p.formattedAddress ?? null,
       phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
       website: p.websiteUri ?? null,
+      status: businessStatusFromGoogle(p.businessStatus),
     };
   } catch {
     return null;

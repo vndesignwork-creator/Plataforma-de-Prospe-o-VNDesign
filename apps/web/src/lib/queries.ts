@@ -12,6 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type {
+  BusinessStatusCheck,
   Client,
   GoalProgress,
   SiteMonitor,
@@ -374,6 +375,19 @@ export function useInvalidateSectors() {
 
 /** O que se pode mudar sem rede (fica guardado e vai quando a rede voltar). */
 const OFFLINE_LEAD_FIELDS = new Set(['status', 'lost_reason', 'retry_on', 'channel']);
+
+/** "Ainda existe?": pergunta ao Google Maps e guarda a resposta no lead. */
+export function useCheckBusinessStatus(id: string) {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateLead();
+  return useMutation({
+    mutationFn: async () => (await api<{ data: BusinessStatusCheck }>(`/leads/${id}/business-status`, { method: 'POST' })).data,
+    onSuccess: (result) => {
+      qc.setQueryData(qk.lead(id), result.lead);
+      invalidate(id);
+    },
+  });
+}
 
 export function useUpdateLead(id: string) {
   const invalidate = useInvalidateLead();
