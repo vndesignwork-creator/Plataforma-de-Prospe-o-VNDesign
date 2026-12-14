@@ -7,15 +7,25 @@
  * fechar amanhã. Quando o Google encontra o sítio mas não diz nada do estado, fica
  * só a data — "verificado, sem resposta" — em vez de se inventar um estado.
  */
-import type { BusinessStatus, BusinessStatusCheck, Lead } from '@vndesign/core';
+import { type BusinessStatus, type BusinessStatusCheck, type Lead, businessSearchName } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { LEAD_SELECT, getLead } from './leads';
 import { lookupPlace } from './share';
 
-/** O que se manda ao Google: nome e sítio. Sem morada nem cidade, só o nome. */
-export function businessStatusQuery(lead: Pick<Lead, 'company_name' | 'address' | 'city'>): string {
-  return [lead.company_name, lead.address || lead.city].filter(Boolean).join(' ').trim();
+type LeadQueryFields = Pick<Lead, 'company_name' | 'address' | 'city'>;
+
+/**
+ * O que se manda ao Google: nome e sítio. Sem morada nem cidade, só o nome.
+ *
+ * Por omissão usa o nome comercial (sem a forma jurídica nem o que vem depois
+ * do travessão), que é como as empresas estão no Google Maps. Com `completo`
+ * manda o nome tal como está no lead — a segunda tentativa, para o caso raro
+ * em que o nome da porta inclui mesmo um travessão.
+ */
+export function businessStatusQuery(lead: LeadQueryFields, completo = false): string {
+  const name = completo ? (lead.company_name ?? '').trim() : businessSearchName(lead.company_name ?? '');
+  return [name, lead.address || lead.city].filter(Boolean).join(' ').trim();
 }
 
 export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Promise<BusinessStatusCheck> {
@@ -30,8 +40,24 @@ export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Prom
   const query = businessStatusQuery(lead);
   if (!query) throw new ApiError(422, 'Sem nome para procurar', 'Este lead não tem nome de empresa, por isso não há o que procurar no Google Maps.');
 
-  const place = await lookupPlace(query);
-  // Sem resultado nenhum é informação: o negócio não está no Google Maps.
+  let used = query;
+  let place = await lookupPlace(query);
+
+  // Nada encontrado com o nome comercial: tenta o nome completo do lead antes de
+  // dar o negócio como ausente do Google Maps. Um engano aqui faz descartar um
+  // cliente que está aberto, por isso vale a segunda chamada.
+  if (!place) {
+    const full = businessStatusQuery(lead, true);
+    if (full && full !== query) {
+      const second = await lookupPlace(full);
+      if (second) {
+        place = second;
+        used = full;
+      }
+    }
+  }
+
+  // Sem resultado nas duas tentativas é informação: não está no Google Maps.
   const status: BusinessStatus | null = place ? place.status : 'nao_encontrado';
 
   const result = await ctx.supabase
@@ -43,5 +69,5 @@ export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Prom
     .maybeSingle();
   if (result.error) throw fromPostgrest(result.error);
 
-  return { lead: unwrap(result, 'Lead não encontrado') as unknown as Lead, status, query };
+  return { lead: unwrap(result, 'Lead não encontrado') as unknown as Lead, status, query: used };
 }
