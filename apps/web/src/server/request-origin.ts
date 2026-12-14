@@ -4,6 +4,7 @@
  * depois os cabeçalhos do proxy. Fora de um pedido (cron) só serve o APP_URL.
  */
 import { headers } from 'next/headers';
+import { originFromHeaders } from '@/lib/public-url';
 
 export async function requestOrigin(): Promise<string | null> {
   const configured = process.env.APP_URL?.trim();
@@ -16,10 +17,7 @@ export async function requestOrigin(): Promise<string | null> {
   }
   try {
     const h = await headers();
-    const host = h.get('x-forwarded-host')?.split(',')[0]?.trim() || h.get('host');
-    if (!host || /^0\.0\.0\.0(:|$)/.test(host)) return null;
-    const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim() || (/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? 'http' : 'https');
-    return `${proto}://${host}`;
+    return originFromHeaders((name) => h.get(name));
   } catch {
     return null;
   }

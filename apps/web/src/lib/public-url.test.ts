@@ -18,7 +18,15 @@ describe('publicOrigin', () => {
     expect(publicOrigin(r)).toBe('https://leads.vndesign.pt');
   });
 
+  it('sem APP_URL e sem X-Forwarded-Proto assume https (há proxies que não o enviam)', () => {
+    expect(publicOrigin(req('http://127.0.0.1:3001/x', { host: 'leads.vndesign.pt' }))).toBe('https://leads.vndesign.pt');
+  });
+
   it('em desenvolvimento fica o endereço do pedido', () => {
     expect(publicOrigin(req('http://localhost:3000/x', { host: 'localhost:3000' }))).toBe('http://localhost:3000');
+  });
+
+  it('sem host utilizável fica o endereço do pedido', () => {
+    expect(publicOrigin(req('http://0.0.0.0:3000/x', { host: '0.0.0.0:3000' }))).toBe('http://0.0.0.0:3000');
   });
 });
