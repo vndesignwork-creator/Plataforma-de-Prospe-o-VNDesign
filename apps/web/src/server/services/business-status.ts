@@ -11,7 +11,7 @@ import { type BusinessStatus, type BusinessStatusCheck, type Lead, businessSearc
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { LEAD_SELECT, getLead } from './leads';
-import { lookupPlace } from './share';
+import { lookupPlaceOrThrow } from './share';
 
 type LeadQueryFields = Pick<Lead, 'company_name' | 'address' | 'city'>;
 
@@ -41,7 +41,7 @@ export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Prom
   if (!query) throw new ApiError(422, 'Sem nome para procurar', 'Este lead não tem nome de empresa, por isso não há o que procurar no Google Maps.');
 
   let used = query;
-  let place = await lookupPlace(query);
+  let place = await lookupPlaceOrThrow(query);
 
   // Nada encontrado com o nome comercial: tenta o nome completo do lead antes de
   // dar o negócio como ausente do Google Maps. Um engano aqui faz descartar um
@@ -49,7 +49,7 @@ export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Prom
   if (!place) {
     const full = businessStatusQuery(lead, true);
     if (full && full !== query) {
-      const second = await lookupPlace(full);
+      const second = await lookupPlaceOrThrow(full);
       if (second) {
         place = second;
         used = full;

@@ -23,6 +23,7 @@ import {
   type SharedLeadDraft,
 } from '@vndesign/core';
 import { safeGet } from '../audit/safe-request';
+import { ApiError } from '../http';
 
 const PLACES_ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
 
@@ -44,10 +45,19 @@ async function resolveMapsLink(url: string): Promise<string> {
 
 type Place = { name: string | null; address: string | null; phone: string | null; website: string | null; status: BusinessStatus | null };
 
-/** Google Places (opcional): telefone, site, morada e se o negócio ainda está aberto. */
-export async function lookupPlace(query: string): Promise<Place | null> {
+/**
+ * Resultado da procura no Google: distingue "a Google respondeu e não há nada"
+ * de "a Google recusou ou não respondeu".
+ *
+ * A diferença importa: quem grava a resposta na ficha do lead não pode tomar uma
+ * recusa por uma ausência — marcaria como inexistente um negócio que está aberto.
+ */
+type PlaceSearch = { ok: true; place: Place | null } | { ok: false; motivo: string };
+
+async function searchPlace(query: string): Promise<PlaceSearch> {
   const key = process.env.GOOGLE_PLACES_API_KEY;
-  if (!key || !query.trim()) return null;
+  if (!key) return { ok: false, motivo: 'Falta a chave do Google Maps (GOOGLE_PLACES_API_KEY) nas definições do servidor.' };
+  if (!query.trim()) return { ok: true, place: null };
   try {
     const res = await fetch(process.env.GOOGLE_PLACES_ENDPOINT || PLACES_ENDPOINT, {
       method: 'POST',
@@ -59,22 +69,50 @@ export async function lookupPlace(query: string): Promise<Place | null> {
       body: JSON.stringify({ textQuery: query, languageCode: 'pt-PT', regionCode: 'PT', pageSize: 1 }),
       signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) return null;
-    const json = (await res.json()) as {
+    const json = (await res.json().catch(() => null)) as {
       places?: { displayName?: { text?: string }; formattedAddress?: string; nationalPhoneNumber?: string; internationalPhoneNumber?: string; websiteUri?: string; businessStatus?: string }[];
-    };
-    const p = json.places?.[0];
-    if (!p) return null;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok) {
+      return {
+        ok: false,
+        motivo: `A Google respondeu: ${json?.error?.message ?? `HTTP ${res.status}`}. Confirma a chave GOOGLE_PLACES_API_KEY, que a Places API (New) está ativada e que os endereços do servidor (IPv4 e IPv6) estão autorizados na chave.`,
+      };
+    }
+    const p = json?.places?.[0];
+    if (!p) return { ok: true, place: null };
     return {
-      name: p.displayName?.text ?? null,
-      address: p.formattedAddress ?? null,
-      phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
-      website: p.websiteUri ?? null,
-      status: businessStatusFromGoogle(p.businessStatus),
+      ok: true,
+      place: {
+        name: p.displayName?.text ?? null,
+        address: p.formattedAddress ?? null,
+        phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
+        website: p.websiteUri ?? null,
+        status: businessStatusFromGoogle(p.businessStatus),
+      },
     };
-  } catch {
-    return null;
+  } catch (error) {
+    return { ok: false, motivo: `Não foi possível falar com o Google Maps: ${error instanceof Error ? error.message : 'erro desconhecido'}.` };
   }
+}
+
+/**
+ * Google Places como extra: se falhar, fica sem resposta e o resto segue.
+ * Usado a enriquecer contactos, onde não saber é aceitável.
+ */
+export async function lookupPlace(query: string): Promise<Place | null> {
+  const r = await searchPlace(query);
+  return r.ok ? r.place : null;
+}
+
+/**
+ * Google Places quando a resposta vai ser guardada: uma recusa tem de dar erro,
+ * nunca passar por "não encontrado".
+ */
+export async function lookupPlaceOrThrow(query: string): Promise<Place | null> {
+  const r = await searchPlace(query);
+  if (!r.ok) throw new ApiError(502, 'Google Maps', r.motivo);
+  return r.place;
 }
 
 /** Nome, telefone e email a partir do site. */
