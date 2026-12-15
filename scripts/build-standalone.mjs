@@ -11,20 +11,27 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync } from 'node:fs';
 
-// --webpack: o compilador clássico. O Turbopack (o predefinido no Next 16) lança
-// processos auxiliares para o CSS que o alojamento partilhado da Hostinger mata
-// ("node process exited before we could connect to it").
-const result = spawnSync('npm', ['run', 'build', '-w', '@vndesign/web', '--', '--webpack'], {
+// Compilador: o Turbopack, predefinido no Next 16. Usava-se o webpack clássico
+// porque o alojamento partilhado da Hostinger matava os processos auxiliares que
+// o Turbopack lança para o CSS ("node process exited before we could connect to
+// it"). Esse alojamento já não é usado e, no servidor atual, o Turbopack compila
+// em cerca de metade do tempo. Para voltar ao antigo: BUILD_COMPILER=webpack.
+const compilador = process.env.BUILD_COMPILER === 'webpack' ? '--webpack' : '--turbopack';
+
+// Tarefas em paralelo no compilador. Estavam fixas em 2 e 4 pelo mesmo motivo (a
+// Hostinger limitava o número de processos). Agora acompanham NEXT_BUILD_CPUS,
+// o mesmo valor que o next.config.ts usa para os workers do Next.
+const cpus = Number(process.env.NEXT_BUILD_CPUS) || 2;
+
+const result = spawnSync('npm', ['run', 'build', '-w', '@vndesign/web', '--', compilador], {
   stdio: 'inherit',
   shell: process.platform === 'win32',
   env: {
     ...process.env,
     BUILD_STANDALONE: '1',
     NEXT_TELEMETRY_DISABLED: '1',
-    // Menos tarefas paralelas no compilador (SWC) e no Node: a Hostinger limita o
-    // número de processos/tarefas no build (ver experimental.cpus em next.config.ts).
-    RAYON_NUM_THREADS: process.env.RAYON_NUM_THREADS || '2',
-    UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || '4',
+    RAYON_NUM_THREADS: process.env.RAYON_NUM_THREADS || String(cpus),
+    UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || String(Math.max(4, cpus)),
   },
 });
 if (result.status !== 0) process.exit(result.status ?? 1);
