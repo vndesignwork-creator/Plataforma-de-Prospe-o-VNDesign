@@ -107,10 +107,13 @@ export async function runLaunchChecks(ctx: ApiContext, leadId: string): Promise<
     sslValid: page.certificate?.valid ?? null,
     redirectsToHttps: page.url.startsWith('https://') ? (httpVersion ? httpVersion.url.startsWith('https://') : null) : false,
     html: page.body,
-    faviconFound: !!favicon && favicon.status < 400,
+    // null quando o pedido não respondeu: é "não deu para verificar", não "não tem".
+    faviconFound: iconHref ? true : favicon ? favicon.status < 400 : null,
     notFoundStatus: missing?.status ?? null,
-    sitemapFound: !!sitemap && sitemap.status < 400 && /<(urlset|sitemapindex)/i.test(sitemap.body),
+    sitemapFound: sitemap ? sitemap.status < 400 && /<(urlset|sitemapindex)/i.test(sitemap.body) : null,
     robots: robots && robots.status < 400 ? robots.body : null,
+    // Um 404 no robots.txt é um robots.txt lido: o site não bloqueia nada.
+    robotsRead: !!robots && (robots.status < 400 || robots.status === 404 || robots.status === 410),
     pagespeed: pagespeed?.ok ? pagespeed.result.score : null,
   });
 

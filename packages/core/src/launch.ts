@@ -83,10 +83,15 @@ export interface LaunchFacts {
   sslValid: boolean | null;
   redirectsToHttps: boolean | null;
   html: string;
-  faviconFound: boolean;
+  /** null = o pedido não chegou a responder (≠ "o site não tem"). */
+  faviconFound: boolean | null;
   notFoundStatus: number | null;
-  sitemapFound: boolean;
+  /** null = o pedido não chegou a responder (≠ "o site não tem"). */
+  sitemapFound: boolean | null;
+  /** O conteúdo do robots.txt; null = não deu para o ler. Ausente = `''`. */
   robots: string | null;
+  /** Se o robots.txt foi mesmo lido. Sem isto, não se pode dizer que não bloqueia nada. */
+  robotsRead: boolean;
   pagespeed: number | null;
 }
 
@@ -111,13 +116,19 @@ export function evaluateLaunch(f: LaunchFacts): Partial<Record<LaunchCheckKey, {
     ok: !!title && !!(description?.[1] || description?.[2]),
     detail: !title ? 'Sem título.' : !(description?.[1] || description?.[2]) ? 'Sem meta descrição.' : null,
   };
-  out.favicon = { ok: f.faviconFound, detail: f.faviconFound ? null : 'Não encontrei o favicon.' };
+  // Os pontos que dependem de um pedido só se decidem se esse pedido respondeu:
+  // um site inacessível no momento não é um site sem favicon nem sem sitemap.
+  if (f.faviconFound !== null) out.favicon = { ok: f.faviconFound, detail: f.faviconFound ? null : 'Não encontrei o favicon.' };
   out.og_image = meta('og:image') ? { ok: true, detail: null } : { ok: false, detail: 'Falta a og:image.' };
   if (f.notFoundStatus !== null) {
     out.not_found = { ok: f.notFoundStatus === 404 || f.notFoundStatus === 410, detail: f.notFoundStatus === 404 || f.notFoundStatus === 410 ? null : `Um endereço errado devolve ${f.notFoundStatus} em vez de 404.` };
   }
-  out.sitemap = { ok: f.sitemapFound, detail: f.sitemapFound ? null : 'Não encontrei o sitemap.xml.' };
-  out.robots = { ok: !noindex && !robotsBlocks, detail: noindex ? 'A página tem "noindex": o Google não a mostra.' : robotsBlocks ? 'O robots.txt bloqueia o site todo.' : null };
+  if (f.sitemapFound !== null) out.sitemap = { ok: f.sitemapFound, detail: f.sitemapFound ? null : 'Não encontrei o sitemap.xml.' };
+  // O "noindex" vê-se no HTML, que já se tem; o bloqueio só se afirma com o
+  // robots.txt lido. Sem ele, dizer "não bloqueia nada" seria dar por verificado
+  // o que não foi — e um site invisível para o Google passava despercebido.
+  if (noindex) out.robots = { ok: false, detail: 'A página tem "noindex": o Google não a mostra.' };
+  else if (f.robotsRead) out.robots = { ok: !robotsBlocks, detail: robotsBlocks ? 'O robots.txt bloqueia o site todo.' : null };
   const analytics = /googletagmanager\.com|google-analytics\.com|gtag\(|plausible\.io|matomo|umami|clarity\.ms|fbq\(|cloudflareinsights/i.test(head);
   out.analytics = { ok: analytics, detail: analytics ? null : 'Não encontrei Google Analytics nem outra ferramenta de estatísticas.' };
   const privacy = /privacidade|privacy|cookies|rgpd|gdpr/.test(lower);

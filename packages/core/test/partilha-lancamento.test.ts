@@ -63,21 +63,45 @@ describe('checklist de lançamento', () => {
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-1"></script></head><body><a href="/privacidade">Privacidade</a></body></html>`;
 
   it('avalia os pontos automáticos', () => {
-    const r = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: 'User-agent: *\nDisallow: /wp-admin/', pagespeed: 85 });
+    const r = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: 'User-agent: *\nDisallow: /wp-admin/', robotsRead: true, pagespeed: 85 });
     for (const key of ['https', 'redirect_https', 'mobile', 'seo', 'favicon', 'og_image', 'not_found', 'sitemap', 'robots', 'analytics', 'privacy', 'speed'] as const) {
       expect(r[key]?.ok, key).toBe(true);
     }
   });
 
   it('aponta o que falta', () => {
-    const r = evaluateLaunch({ https: false, sslValid: null, redirectsToHttps: false, html: '<meta name="robots" content="noindex">', faviconFound: false, notFoundStatus: 200, sitemapFound: false, robots: null, pagespeed: 40 });
+    const r = evaluateLaunch({ https: false, sslValid: null, redirectsToHttps: false, html: '<meta name="robots" content="noindex">', faviconFound: false, notFoundStatus: 200, sitemapFound: false, robots: null, robotsRead: false, pagespeed: 40 });
     expect(r.https).toEqual({ ok: false, detail: 'O site abre sem HTTPS.' });
     expect(r.not_found?.detail).toContain('200 em vez de 404');
     expect(r.robots?.detail).toContain('noindex');
     expect(r.speed).toEqual({ ok: false, detail: 'PageSpeed no telemóvel: 40.' });
-    const blocked = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: 'User-agent: *\nDisallow: /', pagespeed: null });
+    const blocked = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: 'User-agent: *\nDisallow: /', robotsRead: true, pagespeed: null });
     expect(blocked.robots?.ok).toBe(false);
     expect(blocked.speed).toBeUndefined();
+  });
+
+  it('não dá por verificado o que não conseguiu verificar', () => {
+    // O site respondeu, mas os pedidos ao favicon, ao sitemap e ao robots.txt não.
+    const r = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: null, html, faviconFound: null, notFoundStatus: null, sitemapFound: null, robots: null, robotsRead: false, pagespeed: null });
+    expect(r.favicon, 'favicon').toBeUndefined();
+    expect(r.sitemap, 'sitemap').toBeUndefined();
+    expect(r.robots, 'robots').toBeUndefined();
+    // O que se lê do próprio HTML continua a ser avaliado.
+    expect(r.seo?.ok).toBe(true);
+    expect(r.mobile?.ok).toBe(true);
+  });
+
+  it('um robots.txt por ler não vale por "não bloqueia nada"', () => {
+    const semRobots = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: null, robotsRead: false, pagespeed: null });
+    expect(semRobots.robots).toBeUndefined();
+    // Já um 404 no robots.txt é uma resposta: o site não bloqueia nada.
+    const semFicheiro = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html, faviconFound: true, notFoundStatus: 404, sitemapFound: true, robots: null, robotsRead: true, pagespeed: null });
+    expect(semFicheiro.robots?.ok).toBe(true);
+  });
+
+  it('o "noindex" do HTML decide mesmo sem robots.txt', () => {
+    const r = evaluateLaunch({ https: true, sslValid: true, redirectsToHttps: true, html: '<meta name="robots" content="noindex">', faviconFound: null, notFoundStatus: null, sitemapFound: null, robots: null, robotsRead: false, pagespeed: null });
+    expect(r.robots).toEqual({ ok: false, detail: 'A página tem "noindex": o Google não a mostra.' });
   });
 
   it('monta a lista com os pontos guardados', () => {
