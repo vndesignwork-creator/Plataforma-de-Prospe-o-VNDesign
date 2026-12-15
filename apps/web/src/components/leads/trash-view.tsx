@@ -16,21 +16,13 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { api, errorMessage } from '@/lib/api-client';
 import { useTeamNames } from '@/lib/queries';
+import { restoreDeletedLeads } from './trash-actions';
 
 export function useTrash() {
   return useQuery({
     queryKey: ['lead-trash'],
     queryFn: () => api<{ data: TrashItem[] }>('/leads/trash').then((r) => r.data),
   });
-}
-
-/** "Anular" depois de apagar: repõe estes leads da reciclagem (procura-os pelo id do lead). */
-export async function restoreDeletedLeads(leadIds: readonly string[]): Promise<number> {
-  const { data } = await api<{ data: TrashItem[] }>('/leads/trash');
-  const ids = data.filter((t) => leadIds.includes(t.lead_id)).map((t) => t.id);
-  if (!ids.length) return 0;
-  const res = await api<{ data: { lead_ids: string[] } }>('/leads/trash/restore', { method: 'POST', body: { ids } });
-  return res.data.lead_ids.length;
 }
 
 export function TrashView() {

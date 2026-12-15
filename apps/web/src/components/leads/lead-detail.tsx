@@ -49,6 +49,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -86,8 +87,6 @@ import { ActivityTimeline } from './activity-timeline';
 import { ChannelLabel, MobileLabel, PageSpeedScore } from './badges';
 import { CompetitorsPanel } from './competitors-panel';
 import { SiteAuditPanel } from './site-audit';
-import { AiVisibilityCard } from './ai-visibility';
-import { GeoKitCard } from './geo-kit';
 import { ContactCard } from './contact-card';
 import { LeadLocation } from './lead-location';
 import { ProposalsCard } from '@/components/proposals/proposals-card';
@@ -105,7 +104,7 @@ import { CardLayoutDialog, LEAD_BOARD, useCardLayout } from './card-layout';
 import { LeadSummaryButton } from './lead-summary';
 import { PinnedNoteBox, PinnedNoteDialog } from './pinned-note';
 import { OpportunityBanner } from './opportunity-banner';
-import { restoreDeletedLeads } from './trash-view';
+import { restoreDeletedLeads } from './trash-actions';
 import { SectorIconView, StatusIcon } from '@/components/icons/lead-icons';
 import { ServiceChips, useServiceCatalog } from '@/components/services/services';
 import { FollowUpEmailButton, SendEmailButton } from '@/components/email/send-email-dialog';
@@ -361,6 +360,20 @@ function MissingFields({ lead, items }: { lead: Lead; items: { label: string; im
     </div>
   );
 }
+
+/**
+ * As abas "Aparece nas IAs" e "Kit GEO" só são descarregadas quando se clica
+ * nelas. São dois painéis grandes que a maioria das visitas à ficha nunca abre,
+ * e carregá-los sempre engordava o primeiro carregamento da página do lead.
+ */
+const AiVisibilityCard = dynamic(() => import('./ai-visibility').then((m) => m.AiVisibilityCard), {
+  ssr: false,
+  loading: () => <Skeleton className="h-64 w-full" />,
+});
+const GeoKitCard = dynamic(() => import('./geo-kit').then((m) => m.GeoKitCard), {
+  ssr: false,
+  loading: () => <Skeleton className="h-64 w-full" />,
+});
 
 const SITE_TABS = [
   { id: 'diagnostico', label: 'Diagnóstico' },

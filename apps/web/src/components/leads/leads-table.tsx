@@ -58,7 +58,7 @@ import { customFilterOptions, useCustomFields } from './custom-fields';
 import { rememberLeadList } from './lead-pager';
 import { SavedViewsMenu } from './saved-views';
 import { ViewSwitch } from './view-switch';
-import { restoreDeletedLeads } from './trash-view';
+import { restoreDeletedLeads } from './trash-actions';
 import { TagChips, useTagFilterOptions } from './tags';
 import { ChannelIcon, SectorIconView, StatusIcon } from '@/components/icons/lead-icons';
 import { ServiceIcons, useServiceFilterOptions } from '@/components/services/services';
