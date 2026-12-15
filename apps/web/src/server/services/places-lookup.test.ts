@@ -44,6 +44,22 @@ describe('lookupPlaceOrThrow', () => {
     await expect(lookupPlaceOrThrow('Electro Colina Amadora')).resolves.toMatchObject({ name: 'Electro Colina', status: 'aberto' });
   });
 
+  it('com confirmação, escolhe o candidato certo e não o primeiro', async () => {
+    respondeCom({
+      places: [
+        { displayName: { text: 'LP Life Projects' }, businessStatus: 'OPERATIONAL' },
+        { displayName: { text: 'LMFL Obras' }, businessStatus: 'CLOSED_PERMANENTLY' },
+      ],
+    });
+    const r = await lookupPlaceOrThrow('LMFL Amadora', (p) => p.name === 'LMFL Obras');
+    expect(r).toMatchObject({ name: 'LMFL Obras', status: 'fechado' });
+  });
+
+  it('com confirmação, devolve null quando nenhum candidato é a empresa certa', async () => {
+    respondeCom({ places: [{ displayName: { text: 'LP Life Projects' }, businessStatus: 'OPERATIONAL' }] });
+    await expect(lookupPlaceOrThrow('LMFL Amadora', (p) => p.name === 'LMFL Obras')).resolves.toBeNull();
+  });
+
   it('dá erro quando falta a chave', async () => {
     delete process.env.GOOGLE_PLACES_API_KEY;
     respondeCom({ places: [] });

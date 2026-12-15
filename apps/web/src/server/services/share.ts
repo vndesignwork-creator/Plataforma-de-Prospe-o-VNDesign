@@ -52,12 +52,12 @@ type Place = { name: string | null; address: string | null; phone: string | null
  * A diferença importa: quem grava a resposta na ficha do lead não pode tomar uma
  * recusa por uma ausência — marcaria como inexistente um negócio que está aberto.
  */
-type PlaceSearch = { ok: true; place: Place | null } | { ok: false; motivo: string };
+type PlaceSearch = { ok: true; places: Place[] } | { ok: false; motivo: string };
 
 async function searchPlace(query: string): Promise<PlaceSearch> {
   const key = process.env.GOOGLE_PLACES_API_KEY;
   if (!key) return { ok: false, motivo: 'Falta a chave do Google Maps (GOOGLE_PLACES_API_KEY) nas definições do servidor.' };
-  if (!query.trim()) return { ok: true, place: null };
+  if (!query.trim()) return { ok: true, places: [] };
   try {
     const res = await fetch(process.env.GOOGLE_PLACES_ENDPOINT || PLACES_ENDPOINT, {
       method: 'POST',
@@ -66,7 +66,9 @@ async function searchPlace(query: string): Promise<PlaceSearch> {
         'X-Goog-Api-Key': key,
         'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.businessStatus',
       },
-      body: JSON.stringify({ textQuery: query, languageCode: 'pt-PT', regionCode: 'PT', pageSize: 1 }),
+      // Cinco candidatos, não um: o primeiro resultado de um nome curto pode ser
+      // outra empresa. Quem grava a resposta confirma qual é a certa (ver `confirma`).
+      body: JSON.stringify({ textQuery: query, languageCode: 'pt-PT', regionCode: 'PT', pageSize: 5 }),
       signal: AbortSignal.timeout(8_000),
     });
     const json = (await res.json().catch(() => null)) as {
@@ -79,17 +81,15 @@ async function searchPlace(query: string): Promise<PlaceSearch> {
         motivo: `A Google respondeu: ${json?.error?.message ?? `HTTP ${res.status}`}. Confirma a chave GOOGLE_PLACES_API_KEY, que a Places API (New) está ativada e que os endereços do servidor (IPv4 e IPv6) estão autorizados na chave.`,
       };
     }
-    const p = json?.places?.[0];
-    if (!p) return { ok: true, place: null };
     return {
       ok: true,
-      place: {
+      places: (json?.places ?? []).map((p) => ({
         name: p.displayName?.text ?? null,
         address: p.formattedAddress ?? null,
         phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
         website: p.websiteUri ?? null,
         status: businessStatusFromGoogle(p.businessStatus),
-      },
+      })),
     };
   } catch (error) {
     return { ok: false, motivo: `Não foi possível falar com o Google Maps: ${error instanceof Error ? error.message : 'erro desconhecido'}.` };
@@ -102,17 +102,21 @@ async function searchPlace(query: string): Promise<PlaceSearch> {
  */
 export async function lookupPlace(query: string): Promise<Place | null> {
   const r = await searchPlace(query);
-  return r.ok ? r.place : null;
+  return r.ok ? (r.places[0] ?? null) : null;
 }
 
 /**
- * Google Places quando a resposta vai ser guardada: uma recusa tem de dar erro,
- * nunca passar por "não encontrado".
+ * Google Places quando a resposta vai ser guardada na ficha:
+ *  - uma recusa dá erro, nunca passa por "não encontrado";
+ *  - e `confirma` decide qual dos candidatos é mesmo a empresa do lead. Sem isso,
+ *    um nome curto ("LMFL") traz a primeira empresa parecida e a ficha ficaria
+ *    com o estado de outra casa.
  */
-export async function lookupPlaceOrThrow(query: string): Promise<Place | null> {
+export async function lookupPlaceOrThrow(query: string, confirma?: (p: Place) => boolean): Promise<Place | null> {
   const r = await searchPlace(query);
   if (!r.ok) throw new ApiError(502, 'Google Maps', r.motivo);
-  return r.place;
+  if (!confirma) return r.places[0] ?? null;
+  return r.places.find(confirma) ?? null;
 }
 
 /** Nome, telefone e email a partir do site. */

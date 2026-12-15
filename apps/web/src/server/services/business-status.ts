@@ -7,7 +7,7 @@
  * fechar amanhã. Quando o Google encontra o sítio mas não diz nada do estado, fica
  * só a data — "verificado, sem resposta" — em vez de se inventar um estado.
  */
-import { type BusinessStatus, type BusinessStatusCheck, type Lead, businessSearchName } from '@vndesign/core';
+import { type BusinessStatus, type BusinessStatusCheck, type Lead, businessSearchName, similarCompanyName, websiteKey } from '@vndesign/core';
 import type { ApiContext } from '../context';
 import { ApiError, fromPostgrest, unwrap } from '../http';
 import { LEAD_SELECT, getLead } from './leads';
@@ -40,16 +40,25 @@ export async function checkBusinessStatus(ctx: ApiContext, leadId: string): Prom
   const query = businessStatusQuery(lead);
   if (!query) throw new ApiError(422, 'Sem nome para procurar', 'Este lead não tem nome de empresa, por isso não há o que procurar no Google Maps.');
 
-  let used = query;
-  let place = await lookupPlaceOrThrow(query);
+  // Qual dos candidatos é mesmo este lead: o site e o telefone são prova; o nome
+  // só por si não chega ("LMFL" traria a primeira empresa parecida da zona).
+  const siteDoLead = websiteKey(lead.website);
+  const telefoneDoLead = (lead.phone ?? '').replace(/\D/g, '');
+  const confirma = (p: { name: string | null; website: string | null; phone: string | null }) =>
+    (siteDoLead !== null && websiteKey(p.website) === siteDoLead) ||
+    (telefoneDoLead.length >= 9 && (p.phone ?? '').replace(/\D/g, '').endsWith(telefoneDoLead)) ||
+    similarCompanyName(p.name, lead.company_name);
 
-  // Nada encontrado com o nome comercial: tenta o nome completo do lead antes de
-  // dar o negócio como ausente do Google Maps. Um engano aqui faz descartar um
-  // cliente que está aberto, por isso vale a segunda chamada.
+  let used = query;
+  let place = await lookupPlaceOrThrow(query, confirma);
+
+  // Nenhum candidato confirmado com o nome comercial: tenta o nome completo do
+  // lead antes de o dar como ausente do Google Maps. Um engano aqui faz descartar
+  // um cliente que está aberto, por isso vale a segunda chamada.
   if (!place) {
     const full = businessStatusQuery(lead, true);
     if (full && full !== query) {
-      const second = await lookupPlaceOrThrow(full);
+      const second = await lookupPlaceOrThrow(full, confirma);
       if (second) {
         place = second;
         used = full;
