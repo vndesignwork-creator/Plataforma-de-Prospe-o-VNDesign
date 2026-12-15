@@ -59,6 +59,12 @@ const nextConfig: NextConfig = {
   deploymentId: BUILD_ID,
   // Imagem Docker (Coolify): BUILD_STANDALONE=1 gera um servidor Node autónomo.
   output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
+  // No build de publicação não se repetem os tipos: o CI corre `npm run lint`,
+  // `npm run typecheck` e `npm test` em cada envio, e repetir a verificação aqui
+  // custava ~3 minutos que não cabiam no limite de tempo do alojamento.
+  // Fora da publicação (um `npm run build` local) a verificação mantém-se.
+  // (O Next 16 já não corre o ESLint no build, por isso não há nada a desligar.)
+  typescript: { ignoreBuildErrors: Boolean(process.env.BUILD_STANDALONE) },
   // A máquina de build da Hostinger tem muitos processadores mas um limite baixo de
   // processos: com um processo por processador o build rebenta ("can't spawn worker
   // thread", SIGABRT). No build standalone usa-se no máximo 2 (NEXT_BUILD_CPUS muda-o).
